@@ -233,12 +233,12 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="message-client_secret" class="col-form-label">起始日期</label>
-                    <input type="date" class="form-control" name="start_date" required>
+                    <label for="start_date" class="col-form-label">起始日期</label>
+                    <input type="date" class="form-control" name="start_date" id="start_date" onchange="syncEndDate()" required>
                 </div>
                 <div class="form-group">
-                    <label for="message-client_secret" class="col-form-label">結束 日期</label>
-                    <input type="date" class="form-control" name="end_date" required>
+                    <label for="end_date" class="col-form-label">結束日期</label>
+                    <input type="date" class="form-control" name="end_date" id="end_date" required>
                 </div>
                 <div class="form-group">
                     <label for="message-client_secret" class="col-form-label">葷食人數</label>
@@ -301,6 +301,13 @@
         r = n + 1;
         document.getElementById('eat_data'+r).focus();
       }
+    }
+
+    function syncEndDate() {
+        var startDate = document.getElementById('start_date').value;
+        var endDateInput = document.getElementById('end_date');
+        endDateInput.value = startDate;
+        endDateInput.min = startDate; // 限制結束日期不能早於起始日期
     }
 
 </script>
