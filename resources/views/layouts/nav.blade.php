@@ -339,10 +339,12 @@
                                 <a class="dropdown-item" href="{{ route('trees.index') }}"><i class="fas fa-tree" aria-hidden="true"></i> 樹狀目錄</a>
                                 <a class="dropdown-item" href="{{ route('rss_feeds.index') }}"><i class="fas fa-rss" aria-hidden="true"></i> RSS 訊息</a>
                                 <a class="dropdown-item" href="{{ route('setups.index') }}"><i class="fas fa-desktop" aria-hidden="true"></i> 網站設定</a>
-                                <a class="dropdown-item" href="{{ route('dns.index') }}" target="_blank" title="DNS 網域設定 (另開新視窗)">
-                                    <i class="fas fa-route" aria-hidden="true"></i> DNS 網域設定
-                                    <span class="sr-only">(另開新視窗)</span>
-                                </a>                                
+                                @if (str_contains(auth()->user()->kind ?? '', '資訊'))
+                                    <a class="dropdown-item" href="{{ route('dns.index') }}" target="_blank" title="DNS 網域設定 (另開新視窗)">
+                                        <i class="fas fa-route" aria-hidden="true"></i> DNS 網域設定
+                                        <span class="sr-only">(另開新視窗)</span>
+                                    </a>                                      
+                                @endif                                             
                             </div>
                         </li>
                     @endif

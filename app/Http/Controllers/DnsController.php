@@ -10,13 +10,14 @@ use Net_DNS2_Updater;
 use Net_DNS2_RR;
 use Net_DNS2_Exception;
 use Carbon\Carbon;
-Use SQLite3;
 
 class DnsController extends Controller 
 {    
     private $dns_data;    
     private $dnsServer;
     private $zoneDomain;
+    private $pdo;
+
     public function __construct()
     {        
         $this->dnsServer = env('DDNS_SERVER', '127.0.0.1');               
@@ -50,7 +51,7 @@ class DnsController extends Controller
         }                
         $dns_data = $this->getDnsData();
         $this->zoneDomain = (empty($my_zoneDomain)) ? $dns_data['ipv4'][0] : $my_zoneDomain;        
-        if(!in_array($this->zoneDomain, $dns_data['ipv4'])){
+        if (!in_array($this->zoneDomain, $dns_data['ipv4'])) {
             return redirect()->route('index')->with('error', '您無權限管理此網域的 DNS 記錄！');
         }        
         $records = [];
@@ -190,7 +191,7 @@ class DnsController extends Controller
         $type      = strtoupper($request->input('type'));
         $ttlOption = $request->input('ttl_option');
         $value     = trim($request->input('value'));
-        $note = $request->input('note'); // 取得備註內容 (未填則為 null)
+        $note      = $request->input('note'); // 取得備註內容 (未填則為 null)
 
         $ttlSeconds = $this->convertTtlToSeconds($ttlOption);
 
@@ -241,8 +242,8 @@ class DnsController extends Controller
             // 💡 3. 重新寫回 Cache (保存 3 小時)
             Cache::put('recent_dns_records', $recentAdded, 10800);            
 
-            // 寫入 MySQL 資料庫
-            if (!empty($note)) {
+            // 寫入 MySQL 資料庫 (加上 $this->pdo 連線檢查)
+            if (!empty($note) && $this->pdo) {
                 $sql = "INSERT INTO forward (name, type, value, zone, note) 
                         VALUES (:name, :type, :value, :zone, :note)";
                 
@@ -309,14 +310,24 @@ class DnsController extends Controller
 
             // 💡 刪除 BIND9 紀錄成功後，同步刪除 MySQL forward 資料表中的備註
             if ($this->pdo) {
-                $sql = "DELETE FROM forward WHERE zone = :zone AND name = :name AND type = :type";
-                
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([
-                    ':zone' => $this->zoneDomain,
-                    ':name' => $name,
-                    ':type' => $type,
-                ]);
+                if (!empty($value)) {
+                    $sql = "DELETE FROM forward WHERE zone = :zone AND name = :name AND type = :type AND value = :value";
+                    $stmt = $this->pdo->prepare($sql);
+                    $stmt->execute([
+                        ':zone'  => $this->zoneDomain,
+                        ':name'  => $name,
+                        ':type'  => $type,
+                        ':value' => $value,
+                    ]);
+                } else {
+                    $sql = "DELETE FROM forward WHERE zone = :zone AND name = :name AND type = :type";
+                    $stmt = $this->pdo->prepare($sql);
+                    $stmt->execute([
+                        ':zone' => $this->zoneDomain,
+                        ':name' => $name,
+                        ':type' => $type,
+                    ]);
+                }
             }
 
             // 💡 使用 back() 可自動彈回上一頁並帶入成功訊息
@@ -520,7 +531,7 @@ class DnsController extends Controller
                     // 判斷是否為 3 小時內新增
                     $createdAt = isset($recentAdded[$fullIp]) ? Carbon::parse($recentAdded[$fullIp]) : null;
 
-                    // 💡 5. 進行 SQLite 備註比對
+                    // 💡 5. 進行 MySQL 備註比對
                     $cleanIp   = trim($fullIp);
                     $cleanName = strtolower(rtrim($ptrdname, '.'));
                     $lookupKey = "{$cleanIp}|{$cleanName}";
@@ -568,14 +579,14 @@ class DnsController extends Controller
             'ip_last'        => 'required|integer|between:1,254',
             'ttl_option'     => 'required|string',
             'domain'         => 'required|string',
-            'note'       => 'nullable|string|max:255', // 可為空值，最多 255 字元
+            'note'           => 'nullable|string|max:255', // 可為空值，最多 255 字元
         ]);
 
         $networkSubnet = trim($request->input('network_subnet'));
         $ipLast        = (int)$request->input('ip_last');
         $ttlOption     = $request->input('ttl_option');
         $domain        = trim($request->input('domain'));
-        $note = $request->input('note'); // 取得備註內容 (未填則為 null)
+        $note          = $request->input('note'); // 取得備註內容 (未填則為 null)
 
         $ttlSeconds = $this->convertTtlToSeconds($ttlOption);
 
@@ -799,7 +810,7 @@ class DnsController extends Controller
 
                         $createdAt = isset($recentAdded[$rawName]) ? Carbon::parse($recentAdded[$rawName]) : null;
 
-                        // 💡 4. 進行 SQLite 備註比對 (雙方 Key 均為小寫)
+                        // 💡 4. 進行 MySQL 備註比對 (雙方 Key 均為小寫)
                         $cleanIp   = strtolower(rtrim($rawName, '.'));
                         $cleanName = strtolower(rtrim($ptrdname, '.'));
                         $lookupKey = "{$cleanIp}|{$cleanName}";
@@ -850,7 +861,7 @@ class DnsController extends Controller
         $domain        = trim($request->input('domain'));
         $note          = $request->input('note');
 
-        // 💡 修正 1： Zone 統一轉小寫，確保與比對、DNS 更新、SQLite 的格式一致
+        // 💡 修正 1： Zone 統一轉小寫，確保與比對、DNS 更新、MySQL 的格式一致
         $ptrZoneDomain = strtolower(rtrim($networkSubnet, '.'));
         $ttlSeconds    = $this->convertTtlToSeconds($ttlOption);
         $targetDomain  = rtrim($domain, '.') . '.';
@@ -936,8 +947,9 @@ class DnsController extends Controller
         $rawFqdn       = trim($request->input('raw_fqdn'));
         $domain        = trim($request->input('domain'));
 
-        $ptrZoneDomain = rtrim($networkSubnet, '.');
-        $ptrFqdn       = rtrim($rawFqdn, '.') . '.';
+        $ptrZoneDomain = strtolower(rtrim($networkSubnet, '.'));
+        $cleanRawFqdn  = strtolower(rtrim($rawFqdn, '.'));
+        $ptrFqdn       = $cleanRawFqdn . '.';
 
         try {
             $updater = new Net_DNS2_Updater($ptrZoneDomain, [
@@ -955,19 +967,19 @@ class DnsController extends Controller
             $updater->update();
 
             $recentAdded = Cache::get('recent_ptr6_records', []);
-            if (isset($recentAdded[$rawFqdn])) {
-                unset($recentAdded[$rawFqdn]);
+            if (isset($recentAdded[$cleanRawFqdn])) {
+                unset($recentAdded[$cleanRawFqdn]);
                 Cache::put('recent_ptr6_records', $recentAdded, 10800);
             }
 
-            // 💡 同步刪除 MySQL ptr6 資料表中的備註紀錄
+            // 💡 同步刪除 MySQL ptr6 資料表中的備註紀錄 (統一轉小寫比對)
             if ($this->pdo) {
-                $sql = "DELETE FROM ptr6 WHERE zone = :zone AND ip = :ip";
+                $sql = "DELETE FROM ptr6 WHERE LOWER(zone) = :zone AND LOWER(ip) = :ip";
                 
                 $stmt = $this->pdo->prepare($sql);
                 $stmt->execute([
                     ':zone' => $ptrZoneDomain,
-                    ':ip'   => rtrim($rawFqdn, '.'),
+                    ':ip'   => $cleanRawFqdn,
                 ]);
             }
 
@@ -978,7 +990,7 @@ class DnsController extends Controller
         }
     }
 
-// ==================== IPv6 轉全展開 PTR FQDN Helper ====================
+    // ==================== IPv6 轉全展開 PTR FQDN Helper ====================
     private function ipv6ToPtrFqdn($ipv6)
     {
         $bin = inet_pton($ipv6);
@@ -988,17 +1000,16 @@ class DnsController extends Controller
         return implode('.', array_reverse(str_split($hex))) . '.ip6.arpa.';
     }    
 
-
     private function getDnsData()
     {
         $userCode = auth()->user()->code ?? null;
         //原斗
-        if($userCode=="074537") $userCode = "074745";
+        if ($userCode == "074537") $userCode = "074745";
 
         $result = [
-            'code' => $userCode,
-            'name' => '',
-            'ipv4' => [],
+            'code'     => $userCode,
+            'name'     => '',
+            'ipv4'     => [],
             'ipv4_ptr' => [],
             'ipv6_ptr' => [],
         ];
@@ -1010,9 +1021,9 @@ class DnsController extends Controller
 
             while (($data = fgetcsv($stream)) !== false) {
                 if (count($data) >= 4) {
-                    $code = trim($data[0]);
-                    $name = trim($data[1]);
-                    $type = trim($data[2]);
+                    $code  = trim($data[0]);
+                    $name  = trim($data[1]);
+                    $type  = trim($data[2]);
                     $value = trim($data[3]);
 
                     if ($code === $userCode) {
