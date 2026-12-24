@@ -32,8 +32,14 @@ class CleanUploadNames
             }
         });
 
+        // 檔案管理員改名：避免先上傳沒有副檔名的檔案，再改成 .php
+        $newName = $request->input('new_name');
+        if (is_string($newName) && preg_match(self::EXECUTABLE, preg_replace('/\p{C}+/u', '', mb_scrub($newName, 'UTF-8')))) {
+            $blocked = $newName;
+        }
+
         if ($blocked !== null) {
-            $message = '為了安全，不能上傳這種檔案：' . $blocked;
+            $message = '為了安全，不能使用這種檔名：' . $blocked;
 
             return $request->expectsJson()
                 ? response()->json(['message' => $message, 'error' => ['message' => $message]], 422)
