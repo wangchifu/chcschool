@@ -142,7 +142,7 @@
                                             ->where('club_id',$club->id)
                                             ->count();
                                     ?>
-                                    <a href="{{ route('clubs.sign_show',['club_id'=>$club->id,'class_id'=>$class_id]) }}" class="badge badge-info">{{ $count_num }}</a>
+                                    <a href="{{ route('clubs.sign_show',['club'=>$club->id,'class_id'=>$class_id]) }}" class="badge badge-info">{{ $count_num }}</a>
                                 </td>
                                 <td data-th="動作">
                                     <?php

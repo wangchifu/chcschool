@@ -55,6 +55,14 @@ return [
             'visibility' => 'public',
         ],
 
+        // 檔案管理員 (laravel-filemanager) 用；root 與 url 會在 AppServiceProvider 依學校代碼設定
+        'lfm' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/學校代碼'),
+            'url' => '/laravel-filemanager',
+            'visibility' => 'public',
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

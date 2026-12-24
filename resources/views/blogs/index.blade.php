@@ -52,7 +52,7 @@
             <ul class="list-unstyled mb-4" aria-label="校園部落格文章列表">
                 @foreach($blogs as $blog)
                     <?php
-                        $content = str_limit(strip_tags($blog->content), '150');
+                        $content = Str::limit(strip_tags($blog->content), '150');
                         $content = str_replace('&nbsp;', '', $content);
                         $author = !empty($blog->job_title) 
                             ? $blog->job_title 

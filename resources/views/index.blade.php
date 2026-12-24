@@ -155,7 +155,7 @@
                         <div class="{{ $block_color[1] }} {{$rounded }}">
                             <?php
                                 $title = (empty($block->new_title))?$block->title:$block->new_title;
-                                $title=str_replace('(系統區塊)','',$title);$title = str_replace_last("_圖文版","",$title);$block_position = ($block->block_position==null)?"text-left":$block->block_position;
+                                $title=str_replace('(系統區塊)','',$title);$title = Str::replaceLast("_圖文版","",$title);$block_position = ($block->block_position==null)?"text-left":$block->block_position;
                                 if($block->block_position=="disable") $block_position = null;
                             ?>
                             <div class="{{ $block_position }}">

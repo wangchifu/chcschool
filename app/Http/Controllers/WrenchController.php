@@ -92,7 +92,7 @@ class WrenchController extends Controller
                     'mime-type' => $file->getMimeType(),
                     'original_filename' => $file->getClientOriginalName(),
                     'extension' => $file->getClientOriginalExtension(),
-                    'size' => $file->getClientSize(),
+                    'size' => $file->getSize(),
                 ];
                 $file->storeAs('public/wrenches/'.$id, $info['original_filename']);
             }

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\LfmFileController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 
@@ -39,7 +40,7 @@ class RouteServiceProvider extends ServiceProvider
 
         $this->mapWebRoutes();
 
-        //
+        $this->mapFileRoutes();
     }
 
     /**
@@ -69,5 +70,17 @@ class RouteServiceProvider extends ServiceProvider
              ->middleware('api')
              ->namespace($this->namespace)
              ->group(base_path('routes/api.php'));
+    }
+
+    /**
+     * 檔案管理員上傳的檔案，公開讀取 (不需登入，也不經過 session)。
+     *
+     * @return void
+     */
+    protected function mapFileRoutes()
+    {
+        Route::get('laravel-filemanager/{category}/{path}', [LfmFileController::class, 'show'])
+            ->where('category', 'photos|files')
+            ->where('path', '.*');
     }
 }

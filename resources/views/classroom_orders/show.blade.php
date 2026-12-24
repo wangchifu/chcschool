@@ -31,7 +31,7 @@
                 <thead>
                 <tr>
                     <td rowspan="2">
-                        <h3><a href="{{ route('classroom_orders.show',['classroom_id'=>$classroom->id,'select_sunday'=>$last_sunday]) }}"><i class="fas fa-arrow-alt-circle-left"></i></a></h3>
+                        <h3><a href="{{ route('classroom_orders.show',['classroom'=>$classroom->id,'select_sunday'=>$last_sunday]) }}"><i class="fas fa-arrow-alt-circle-left"></i></a></h3>
                     </td>
                     @foreach($week as $k => $v)
                         <?php

@@ -27,6 +27,11 @@ class HomeController extends Controller
      */
     public function __construct()
     {
+        // artisan route:list、route:cache 會建立控制器，這時沒有網址也不需要檢查
+        if (app()->runningInConsole()) {
+            return;
+        }
+
         $host = parse_url($_SERVER['HTTP_HOST'], PHP_URL_HOST) ?? $_SERVER['HTTP_HOST'];
         if($host != 'chcschool.localhost' and $host != 'chcschool.chc.edu.tw'){
             //$this->middleware('auth');
@@ -535,8 +540,8 @@ class HomeController extends Controller
         foreach ($posts as $post) {
             $insite = (empty($post->insite))?0:$post->insite;
             $web = $_SERVER['HTTP_HOST'];
-            $safe_title = htmlspecialchars($post->title, ENT_XML | ENT_QUOTES, 'UTF-8');
-            $safe_content = htmlspecialchars($post->content, ENT_XML | ENT_QUOTES, 'UTF-8');
+            $safe_title = htmlspecialchars($post->title, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $safe_content = htmlspecialchars($post->content, ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $items .= '
             <item>
                 <link>

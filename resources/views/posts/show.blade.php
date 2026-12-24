@@ -313,7 +313,7 @@
                         <span class="badge badge-danger ml-1" title="點閱數 {{ $hot_post->views }} 次" aria-label="點閱數 {{ $hot_post->views }} 次">{{ $hot_post->views }}</span>
                         <br>
                         <a href="{{ route('posts.show',$hot_post->id) }}" class="font-weight-normal" title="閱讀公告：{{ $hot_post->title }}" aria-label="閱讀公告：{{ $hot_post->title }}">
-                            {{ str_limit($hot_post->title,60) }}
+                            {{ Str::limit($hot_post->title,60) }}
                         </a>
                     </li>
                 @endforeach

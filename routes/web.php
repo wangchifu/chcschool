@@ -14,14 +14,15 @@ Route::post('webhook', 'HomeController@webhook')->name('webhook');
 
 Route::get('close', 'SetupController@close')->name('close');
 
-Route::get('/', 'HomeController@index')->name('index');
+// 名稱重複時 route() 會取先定義的那一個；route('index') 維持產生 /index
 Route::get('/index', 'HomeController@index')->name('index');
+Route::get('/', 'HomeController@index')->name('index');
 
 Route::get('/sitemap', 'HomeController@sitemap')->name('sitemap');
 
 //DNS驗證檔案
-Route::get('.well-known/pki-validation/DN_CHECK_FILE.htm', 'HomeController@check_file')->name('check_file');
 Route::get('.well-known/pki-validation/whois.txt', 'HomeController@whois')->name('check_file');
+Route::get('.well-known/pki-validation/DN_CHECK_FILE.htm', 'HomeController@check_file')->name('check_file');
 
 Route::post('not_bot', 'HomeController@not_bot')->name('not_bot');
 //Auth::routes();
@@ -412,15 +413,14 @@ Route::group(['middleware' => 'auth'], function () {
     Route::get('sport_meeting/user', 'SportMeetingController@user')->name('sport_meeting.user');
 
     Route::get('sport_meeting/action', 'SportMeetingController@action')->name('sport_meeting.action');
-    Route::get('sport_meeting/action', 'SportMeetingController@action')->name('sport_meeting.action');
     Route::get('sport_meeting/action_create', 'SportMeetingController@action_create')->name('sport_meeting.action_create');
     Route::post('sport_meeting/action_add', 'SportMeetingController@action_add')->name('sport_meeting.action_add');
     Route::get('sport_meeting/action_show/{action}', 'SportMeetingController@action_show')->name('sport_meeting.action_show');                                                    
     Route::post('sport_meeting/get_students', 'SportMeetingController@get_students')->name('sport_meeting.get_students');
     Route::post('sport_meeting/get_students_do', 'SportMeetingController@get_students_do')->name('sport_meeting.get_students_do');
     Route::get('sport_meeting/get_students_delete/{student_sign}', 'SportMeetingController@get_students_delete')->name('sport_meeting.get_students_delete');
-    Route::get('sport_meeting/action_set_number/{action}', 'SportMeetingController@action_set_number')->name('sport_meeting.action_set_number');
-    Route::get('sport_meeting/action_set_number_null/{action}', 'SportMeetingController@action_set_number_null')->name('sport_meeting.action_set_number_null');
+    Route::get('sport_meeting/action_set_number/{action}', 'SportMeetingController@action_set_number');
+    Route::get('sport_meeting/action_set_number_null/{action}', 'SportMeetingController@action_set_number_null');
     Route::get('sport_meeting/action_edit/{action}', 'SportMeetingController@action_edit')->name('sport_meeting.action_edit');
     Route::patch('sport_meeting/action/{action}/update', 'SportMeetingController@action_update')->name('sport_meeting.action_update');
     Route::get('sport_meeting/action_delete/{action}', 'SportMeetingController@action_delete')->name('sport_meeting.action_delete');
@@ -537,8 +537,7 @@ Route::group(['middleware' => 'exec'], function () {
     //校務行事曆
     Route::get('calendars/{semester}/create', 'CalendarController@create')->name('calendars.create');
     Route::post('calendars', 'CalendarController@store')->name('calendars.store');
-    Route::get('calendars/{calendar}/edit', 'CalendarController@edit')->name('calendars.edit');
-    Route::patch('calendars/{calendar}', 'CalendarController@update')->name('calendars.update');
+    Route::patch('calendars/{calendar}', 'CalendarController@update');
     Route::delete('calendars/{calendar}', 'CalendarController@destroy')->name('calendars.destroy');
     Route::get('calendars/{calendar}/delete', 'CalendarController@delete')->name('calendars.delete');
     Route::get('calendars/{calendar}/edit', 'CalendarController@edit')->name('calendars.edit');
@@ -588,8 +587,14 @@ Route::group(['middleware' => 'admin_exec'], function () {
     Route::patch('inside_files_update/{inside_file}', 'InsideFilesController@update')->name('inside_files.update');
 
 
-    Route::get('/laravel-filemanager', '\UniSharp\LaravelFilemanager\Controllers\LfmController@show');
-    Route::post('/laravel-filemanager/upload', '\UniSharp\LaravelFilemanager\Controllers\UploadController@upload');
+    // 覆蓋套件自己的路由，限制只有行政人員與管理員能開啟檔案管理員與上傳
+    Route::group(['middleware' => [
+        \UniSharp\LaravelFilemanager\Middlewares\CreateDefaultFolder::class,
+        \UniSharp\LaravelFilemanager\Middlewares\MultiUser::class,
+    ]], function () {
+        Route::get('/laravel-filemanager', '\UniSharp\LaravelFilemanager\Controllers\LfmController@show');
+        Route::post('/laravel-filemanager/upload', '\UniSharp\LaravelFilemanager\Controllers\UploadController@upload');
+    });
 
     //圖片連結管理
     Route::get('photo_links/index/{photo_type_id?}', 'PhotoLinksController@index')->name('photo_links.index');

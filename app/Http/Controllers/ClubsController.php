@@ -14,9 +14,9 @@ use App\StudentClass;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
-use Rap2hpoutre\FastExcel\FastExcel;
-use PHPExcel_IOFactory;
-use PHPExcel;
+use App\Support\FastExcel;
+use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 class ClubsController extends Controller
 {
@@ -1105,7 +1105,7 @@ class ClubsController extends Controller
             $prepare = $club->prepare;
             $i = 1;
             $j = 1;
-            if (count($club_registers) < $club->people or count($club_registers)==0) {
+            if (count($club_registers) < (int) $club->people or count($club_registers)==0) {
                 $open = "不開班";
             } else {
                 $open = "開班成功";
@@ -1193,7 +1193,7 @@ class ClubsController extends Controller
             $open_clubs_name2 = [];
             foreach ($clubs1 as $club) {
                 $check_people = ClubRegister::where('club_id', $club->id)->count();
-                if ($check_people >= $club->people and $club->money != 0) {
+                if ($check_people >= (int) $club->people and (int) $club->money != 0) {
                     $open_clubs1[] = $club->id;
                     $open_clubs_name1[$club->id] = $club->name;
                 }
@@ -1209,7 +1209,7 @@ class ClubsController extends Controller
 
             foreach ($clubs2 as $club) {
                 $check_people = ClubRegister::where('club_id', $club->id)->count();
-                if ($check_people >= $club->people and $club->money != 0) {
+                if ($check_people >= (int) $club->people and (int) $club->money != 0) {
                     $open_clubs2[] = $club->id;
                     $open_clubs_name2[$club->id] = $club->name;
                 }
@@ -1291,7 +1291,7 @@ class ClubsController extends Controller
         $open_clubs = [];
         foreach ($clubs as $club) {
             $check_people = ClubRegister::where('club_id', $club->id)->count();
-            if ($check_people >= $club->people and $club->money != 0) {
+            if ($check_people >= (int) $club->people and (int) $club->money != 0) {
                 $open_clubs[] = $club->id;
                 $open_clubs_name[$club->id] = $club->name;
             }
@@ -1366,7 +1366,7 @@ class ClubsController extends Controller
         $open_clubs_name = [];
         foreach ($clubs as $club) {
             $check_people = ClubRegister::where('club_id', $club->id)->count();
-            if ($check_people >= $club->people and $club->money != 0) {
+            if ($check_people >= (int) $club->people and (int) $club->money != 0) {
                 $open_clubs[] = $club->id;
                 $open_clubs_name[$club->id] = $club->name;
             }
@@ -1416,7 +1416,7 @@ class ClubsController extends Controller
         $open_clubs_name = [];
         foreach ($clubs as $club) {
             $check_people = ClubRegister::where('club_id', $club->id)->count();
-            if ($check_people >= $club->people and $club->money != 0) {
+            if ($check_people >= (int) $club->people and (int) $club->money != 0) {
                 $open_clubs[] = $club->id;
                 $open_clubs_name[$club->id] = $club->name;
             }
@@ -1482,10 +1482,10 @@ class ClubsController extends Controller
         $eng = array('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL', 'AM', 'AN', 'AO', 'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY', 'AZ');
         if ($class_id == 1) $name = "學生特色社團";
         if ($class_id == 2) $name = "學生課後活動";
-        $objExcel = new PHPExcel();
-        $objWriter = PHPExcel_IOFactory::createWriter($objExcel, 'Excel5');
+        $objExcel = new Spreadsheet();
+        $objWriter = SpreadsheetIOFactory::createWriter($objExcel, 'Xls');
 
-        $objActSheet = $objExcel->getActiveSheet(0);
+        $objActSheet = $objExcel->getActiveSheet();
         $objActSheet->setTitle($name . '收費名單'); //设置excel的标题
         $objActSheet->setCellValue('A1', '學號');
         $objActSheet->setCellValue('B1', '姓名');
@@ -1531,7 +1531,7 @@ class ClubsController extends Controller
 
         $objExcel->setActiveSheetIndex(0);
         //4、输出
-        $objExcel->setActiveSheetIndex();
+        $objExcel->setActiveSheetIndex(0);
         header('Content-Type: applicationnd.ms-excel');
         header("Content-Disposition: attachment;filename={$semester}_{$name}收費匯入單.xls");
         header('Cache-Control: max-age=0');

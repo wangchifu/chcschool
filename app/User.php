@@ -2,13 +2,15 @@
 
 namespace App;
 
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Lab404\Impersonate\Models\Impersonate;
 
 class User extends Authenticatable
 {
+    use HasFactory;
     use Notifiable;
     use Impersonate;
 
@@ -49,5 +51,10 @@ class User extends Authenticatable
     public function groups()
     {
         return $this->hasMany(UserGroup::class);
+    }
+
+    protected static function newFactory()
+    {
+        return UserFactory::new();
     }
 }

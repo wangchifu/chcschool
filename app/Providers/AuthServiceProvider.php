@@ -19,7 +19,6 @@ class AuthServiceProvider extends ServiceProvider
      * @var array
      */
     protected $policies = [
-        'App\Model' => 'App\Policies\ModelPolicy',
         Post::class => PostPolicy::class,
         Upload::class => UploadPolicy::class,
         Meeting::class => MeetingPolicy::class,
@@ -32,8 +31,6 @@ class AuthServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        $this->registerPolicies();
-
         //
     }
 }

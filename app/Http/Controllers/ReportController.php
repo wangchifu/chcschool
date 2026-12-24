@@ -71,7 +71,7 @@ class ReportController extends Controller
                     //'mime-type' => $file->getMimeType(),
                     'original_filename' => $file->getClientOriginalName(),
                     'extension' => $file->getClientOriginalExtension(),
-                    'size' => $file->getClientSize(),
+                    'size' => $file->getSize(),
                 ];
 
                 $file->storeAs('privacy/'.$school_code.'/'. $folder, $info['original_filename']);
@@ -150,7 +150,7 @@ class ReportController extends Controller
                     //'mime-type' => $file->getMimeType(),
                     'original_filename' => $file->getClientOriginalName(),
                     'extension' => $file->getClientOriginalExtension(),
-                    'size' => $file->getClientSize(),
+                    'size' => $file->getSize(),
                 ];
 
                 $file->storeAs('privacy/'.$school_code.'/'. $folder, $info['original_filename']);

@@ -3,13 +3,14 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Redirect;
 use App\Setup;
 use App\StudentClass;
 use App\ClubStudent;
 use App\ReportStudent;
 use App\ReportStudentItem;
 use App\ReportStudentAnswer;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\FastExcel;
 
 class ReportStudentController extends Controller
 {
@@ -232,8 +233,7 @@ class ReportStudentController extends Controller
         }        
         $list = collect($excel_data);
         $fileName = $report_student->name . '填報結果.xlsx';
-        // 使用 rawurlencode 處理中文
-        return (new FastExcel($list))->download(rawurlencode($fileName));        
+        return (new FastExcel($list))->download($fileName);        
     }
 
     public function admin_item(ReportStudent $report_student)

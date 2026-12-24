@@ -88,7 +88,7 @@
                     $photos = get_files(storage_path('app/public/'.$school_code.'/posts/'.$post->id.'/photos'));
                     $insite = ($post->insite != null)?$post->insite:0;
 
-                    $content = str_limit(strip_tags($post->content),'150');
+                    $content = Str::limit(strip_tags($post->content),'150');
                     $content = str_replace('&nbsp;','',$content);
                     ?>
                     <tr>
@@ -233,7 +233,7 @@
                         $files = get_files(storage_path('app/public/'.$school_code.'/posts/'.$post->id.'/files'));
                         $photos = get_files(storage_path('app/public/'.$school_code.'/posts/'.$post->id.'/photos'));
 
-                        $content = str_limit(strip_tags($post->content),'150');
+                        $content = Str::limit(strip_tags($post->content),'150');
                         $content = str_replace('&nbsp;','',$content);
                         ?>
                         <tr>

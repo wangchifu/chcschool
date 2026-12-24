@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Redirect;
 use App\User;
 use App\Setup;
 use App\StudentClass;
@@ -10,9 +11,7 @@ use App\ClubStudent;
 use App\Action;
 use App\Item;
 use App\StudentSign;
-use Rap2hpoutre\FastExcel\FastExcel;
-use PHPExcel_IOFactory;
-use PHPExcel;
+use App\Support\FastExcel;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\IOFactory;
 use ZipArchive;

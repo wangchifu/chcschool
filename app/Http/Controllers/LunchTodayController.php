@@ -23,7 +23,7 @@ class LunchTodayController extends Controller
         $school = json_decode($s,true);
 
         $att['school_id'] = $request->input('school_id');
-        $att['school_name'] = $school['data'][0]['SchoolName'];
+        $att['school_name'] = $school['data'][0]['SchoolName'] ?? null;
         $lunch_today->update($att);
         return redirect(route('lunch_todays.index'));
     }

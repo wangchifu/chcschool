@@ -215,8 +215,8 @@ class ChcSchoolController extends Controller
             die ("無法取得 USER INFO");
         }
         $user_obj['username'] = $userinfo['sub'];
-        $user_obj['code'] = $edufile['schoolid'];
-        $user_obj['title'] = $edufile['titles'][0]['titles'][0];
+        $user_obj['code'] = $edufile['schoolid'] ?? null;
+        $user_obj['title'] = $edufile['titles'][0]['titles'][0] ?? null;
         $user_obj['name'] = $userinfo['name'];     
         if ($user_obj['title'] == "學生") {
             $url = "https://chc.sso.edu.tw/oidc/v1/logout-to-go";
@@ -835,7 +835,7 @@ class ChcSchoolController extends Controller
             // 💡 1. 清理超過 3 小時 (10800 秒) 的舊資料
             $now = now();
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }
@@ -1233,7 +1233,7 @@ class ChcSchoolController extends Controller
             $now = now();
 
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }
@@ -1495,7 +1495,7 @@ class ChcSchoolController extends Controller
 
             // 清理超過 3 小時 (10800 秒) 的舊紀錄
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }

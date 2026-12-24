@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Redirect;
 use App\Setup;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\FastExcel;
 
 class StudentAccountController extends Controller
 {

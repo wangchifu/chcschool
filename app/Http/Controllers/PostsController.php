@@ -9,7 +9,7 @@ use App\Setup;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
-use Intervention\Image\Facades\Image;
+use Intervention\Image\ImageManager;
 
 
 class PostsController extends Controller
@@ -241,16 +241,14 @@ class PostsController extends Controller
                     'mime-type' => $photo->getMimeType(),
                     'original_filename' => $photo->getClientOriginalName(),
                     'extension' => $photo->getClientOriginalExtension(),
-                    'size' => $photo->getClientSize(),
+                    'size' => $photo->getSize(),
                 ];
 
                 $photo->storeAs($folder.'/photos', $info2['original_filename']);
 
                 //縮圖
-                $img = Image::make($photo->getRealPath());
-                $img->resize(1024, null, function ($constraint) {
-                    $constraint->aspectRatio();
-                })->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']));
+                $img = ImageManager::gd()->read($photo->getRealPath());
+                $img->scale(width: 1024)->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']), quality: 90);
             }
         }
 
@@ -511,16 +509,14 @@ class PostsController extends Controller
                     'mime-type' => $photo->getMimeType(),
                     'original_filename' => $photo->getClientOriginalName(),
                     'extension' => $photo->getClientOriginalExtension(),
-                    'size' => $photo->getClientSize(),
+                    'size' => $photo->getSize(),
                 ];
 
                 $photo->storeAs($folder.'/photos', $info2['original_filename']);
 
                 //縮圖
-                $img = Image::make($photo->getRealPath());
-                $img->resize(1024, null, function ($constraint) {
-                    $constraint->aspectRatio();
-                })->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']));
+                $img = ImageManager::gd()->read($photo->getRealPath());
+                $img->scale(width: 1024)->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']), quality: 90);
             }
         }
 

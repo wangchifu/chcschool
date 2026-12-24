@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\PhotoLink;
 use App\PhotoType;
 use Illuminate\Http\Request;
-use Intervention\Image\Facades\Image;
+use Intervention\Image\ImageManager;
 
 class PhotoLinksController extends Controller
 {
@@ -131,8 +131,8 @@ class PhotoLinksController extends Controller
             $att2['image'] = $image_name;
             $photo_link->update($att2);
 
-            Image::make(storage_path('app/'.$folder.'/'.$image_name))->heighten(500)
-                ->save(storage_path('app/'.$folder.'/'.$image_name));
+            ImageManager::gd()->read(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
+                ->save(storage_path('app/'.$folder.'/'.$image_name), quality: 90);
         }
 
 
@@ -258,8 +258,8 @@ class PhotoLinksController extends Controller
             $att2['image'] = $image_name;
             $photo_link->update($att2);
 
-            Image::make(storage_path('app/'.$folder.'/'.$image_name))->heighten(500)
-                ->save(storage_path('app/'.$folder.'/'.$image_name));
+            ImageManager::gd()->read(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
+                ->save(storage_path('app/'.$folder.'/'.$image_name), quality: 90);
         }
 
         $u = route('photo_links.index',$photo_link->photo_type_id);

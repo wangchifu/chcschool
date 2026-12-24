@@ -128,7 +128,7 @@
                                                     {{ $club_register->created_at }}
                                                 </td>
                                                 <td>
-                                                    @if(count($club_registers) < $club->people)
+                                                    @if(count($club_registers) < (int) $club->people)
                                                         <span class="text-danger">不開班</span>
                                                     @else
                                                         <span class="text-success">開班成功</span>
@@ -242,7 +242,7 @@
                                                             {{ $club_register->created_at }}
                                                         </td>
                                                         <td>
-                                                            @if(count($club_registers) < $club->people)
+                                                            @if(count($club_registers) < (int) $club->people)
                                                                 <span class="text-danger">不開班</span>
                                                             @else
                                                                 <span class="text-success">開班成功</span>

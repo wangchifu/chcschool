@@ -13,7 +13,7 @@ $blogs = \App\Blog::orderBy('created_at','DESC')
 <ul class="list-unstyled mb-3" aria-label="最新校園部落格文章列表">
     @foreach($blogs as $blog)
         <?php
-            $content = str_limit(strip_tags($blog->content), '150');
+            $content = Str::limit(strip_tags($blog->content), '150');
             $content = str_replace('&nbsp;', '', $content);
             
             $author = !empty($blog->job_title) 

@@ -13,7 +13,7 @@
 
     <div id="honor-container" class="honor-container">
         <div id="honor-content" class="honor-content">
-            @foreach($honors as$honor)
+            @foreach($honors as $honor)
                 <div class="honor-item">
                     <a href="../posts/{{ $honor->id }}" class="honor-link">
                         <span aria-hidden="true">🎉</span> {{ $honor->title }}

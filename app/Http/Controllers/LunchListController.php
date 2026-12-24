@@ -10,8 +10,8 @@ use App\LunchSetup;
 use App\LunchTeaDate;
 use App\StudentClass;
 use Illuminate\Http\Request;
-use PHPExcel_IOFactory;
-use PHPExcel;
+use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 
 class LunchListController extends Controller
 {
@@ -176,9 +176,9 @@ class LunchListController extends Controller
          **/
 
 
-        $objExcel = new PHPExcel();
-        $objWriter = PHPExcel_IOFactory::createWriter($objExcel, 'Excel5');
-        $objActSheet = $objExcel->getActiveSheet(0);
+        $objExcel = new Spreadsheet();
+        $objWriter = SpreadsheetIOFactory::createWriter($objExcel, 'Xls');
+        $objActSheet = $objExcel->getActiveSheet();
         $objActSheet->setTitle('午餐收費名單'); //设置excel的标题
         $objActSheet->setCellValue('A1', '學號');
         $objActSheet->setCellValue('B1', '姓名');
@@ -216,7 +216,7 @@ class LunchListController extends Controller
 
         $objExcel->setActiveSheetIndex(0);
         //4、输出
-        $objExcel->setActiveSheetIndex();
+        $objExcel->setActiveSheetIndex(0);
         header('Content-Type: applicationnd.ms-excel');
         $time = date('Y-m-d');
         header("Content-Disposition: attachment;filename={$lunch_order->name}午餐收費匯入單.xls");
@@ -419,9 +419,9 @@ class LunchListController extends Controller
                 }
             }
 
-            $objExcel = new PHPExcel();
-            $objWriter = PHPExcel_IOFactory::createWriter($objExcel, 'Excel5');
-            $objActSheet = $objExcel->getActiveSheet(0);
+            $objExcel = new Spreadsheet();
+            $objWriter = SpreadsheetIOFactory::createWriter($objExcel, 'Xls');
+            $objActSheet = $objExcel->getActiveSheet();
             $objActSheet->setTitle('午餐收費名單'); //设置excel的标题
             $objActSheet->setCellValue('A1', '學號');
             $objActSheet->setCellValue('B1', '姓名');
@@ -459,7 +459,7 @@ class LunchListController extends Controller
 
             $objExcel->setActiveSheetIndex(0);
             //4、输出
-            $objExcel->setActiveSheetIndex();
+            $objExcel->setActiveSheetIndex(0);
             header('Content-Type: applicationnd.ms-excel');
             $time = date('Y-m-d');
             header("Content-Disposition: attachment;filename={$lunch_setup->semester}學期午餐收費匯入單.xls");

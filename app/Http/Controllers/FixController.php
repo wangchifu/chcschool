@@ -14,9 +14,7 @@ use App\StudentClass;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Mail;
-use Rap2hpoutre\FastExcel\FastExcel;
-use PHPExcel_IOFactory;
-use PHPExcel;
+use App\Support\FastExcel;
 
 class FixController extends Controller
 {

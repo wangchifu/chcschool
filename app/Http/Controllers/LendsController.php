@@ -9,9 +9,8 @@ use App\LendItem;
 use App\LendOrder;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
-use PHPExcel_IOFactory;
-use PHPExcel;
+use Illuminate\Support\Facades\Redirect;
+use App\Support\FastExcel;
 use Illuminate\Support\Facades\Mail;
 
 class LendsController extends Controller

@@ -1,4 +1,7 @@
 ## 彰化縣國中小學 校網代管系統方案三
+### 需求
+PHP 8.3 以上（擴充套件：mbstring、xml、curl、zip、gd、exif、mysql、sqlite3）<br>
+Laravel 13、MySQL / MariaDB<br>
 ### 安裝
 git clone https://git.com/wangchifu/chcschool.git
 進入目錄<br>

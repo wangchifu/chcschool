@@ -188,7 +188,7 @@ class DnsController extends Controller
             // 💡 1. 清理超過 3 小時 (10800 秒) 的舊資料
             $now = now();
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }
@@ -599,7 +599,7 @@ class DnsController extends Controller
             $now = now();
 
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }
@@ -876,7 +876,7 @@ class DnsController extends Controller
 
             // 清理超過 3 小時 (10800 秒) 的舊紀錄
             foreach ($recentAdded as $key => $timeStr) {
-                if ($now->diffInSeconds(\Carbon\Carbon::parse($timeStr)) > 10800) {
+                if (\Carbon\Carbon::parse($timeStr)->diffInSeconds($now) > 10800) {
                     unset($recentAdded[$key]);
                 }
             }

@@ -13,7 +13,7 @@ use App\LunchStuDate;
 use App\LunchTeaDate;
 use App\StudentClass;
 use Illuminate\Http\Request;
-use Rap2hpoutre\FastExcel\FastExcel;
+use App\Support\FastExcel;
 
 class LunchSetupController extends Controller
 {
