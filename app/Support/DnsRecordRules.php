@@ -2,12 +2,16 @@
 
 namespace App\Support;
 
-use Net_DNS2_Resolver;
+use NetDNS2\Data;
+use NetDNS2\Data\Domain;
+use NetDNS2\Data\Text;
+use NetDNS2\Resolver;
+use NetDNS2\RR;
 
 /**
  * 新增 DNS 記錄前的格式檢查。
  *
- * 記錄最後會被組成 "名稱 TTL IN 類型 值" 的字串交給 Net_DNS2 解析，
+ * 記錄最後會被組成 "名稱 TTL IN 類型 值" 的字串交給 NetDNS2 解析，
  * 所以名稱與值一律用「只允許已知合法格式」的方式檢查，而不是列舉要擋的字元。
  * 除了補上結尾的點與 TXT 的引號之外，不更動使用者輸入的內容 (大小寫照舊)。
  */
@@ -26,7 +30,7 @@ class DnsRecordRules
      * @return array  ['error' => string|null, 'name' => 相對名稱或 '@',
      *                'value' => 組 RR 字串用的值, 'store' => 寫入備註資料表用的值 (與列表顯示一致),
      *                'text' => TXT 的字串陣列 (其他類型為 null)。TXT 請用 buildRecord() 建立 RR，
-     *                不要把 value 交給 Net_DNS2 解析：它遇到引號內的空白、反斜線會遺失內容]
+     *                不要把 value 交給 NetDNS2 解析：它遇到引號內的空白、反斜線會遺失內容]
      */
     public static function check($type, $name, $value, $zone)
     {
@@ -98,7 +102,7 @@ class DnsRecordRules
                     return self::fail('MX 的值格式為「優先權 郵件主機」，例如 10 mail.example.com.。');
                 }
                 $preference = $m[1] === '' ? 20 : (int) $m[1]; // 沒填優先權時沿用原本的預設值 20
-                // 目標 "." (null MX) 不放行：Net_DNS2 編不出正確的封包，DNS 伺服器會回報無法解讀
+                // 目標 "." (null MX) 不放行：NetDNS2 編不出正確的封包，DNS 伺服器會回報無法解讀
                 $target = self::fqdn($m[2]);
                 if ($preference > 65535 || $target === null) {
                     return self::fail('MX 的優先權需為 0–65535，郵件主機必須是完整域名，例如 10 mail.example.com.。');
@@ -179,7 +183,7 @@ class DnsRecordRules
         $fqdn = strtolower(rtrim($fqdn, '.'));
 
         try {
-            $resolver = new Net_DNS2_Resolver(['nameservers' => [$dnsServer], 'timeout' => 5]);
+            $resolver = new Resolver(['nameservers' => [$dnsServer], 'timeout' => 5]);
             $response = $resolver->query(rtrim($zone, '.'), 'AXFR');
         } catch (\Exception $e) {
             return null;
@@ -187,8 +191,9 @@ class DnsRecordRules
 
         $existing = [];
         foreach ($response->answer as $rr) {
-            if (strtolower(rtrim($rr->name, '.')) === $fqdn && !in_array($rr->type, ['SOA', 'RRSIG', 'NSEC', 'NSEC3'], true)) {
-                $existing[$rr->type] = true;
+            $rrType = self::typeOf($rr);
+            if (strtolower(rtrim((string) $rr->name, '.')) === $fqdn && !in_array($rrType, ['SOA', 'RRSIG', 'NSEC', 'NSEC3'], true)) {
+                $existing[$rrType] = true;
             }
         }
         $existing = array_keys($existing);
@@ -209,7 +214,7 @@ class DnsRecordRules
     /**
      * 建立要送給 DNS 伺服器的 RR 物件。
      *
-     * TXT 不把內容交給 Net_DNS2 的字串解析，而是先用佔位字串建立，再直接指定字串陣列，
+     * TXT 不把內容交給 NetDNS2 的字串解析，而是先用佔位字串建立，再直接指定字串陣列，
      * 內容才不會因為引號內的空白、反斜線而遺失。CAA 同樣直接指定欄位以保留大小寫。
      *
      * @param  string     $fqdn 完整名稱 (結尾有無點皆可)
@@ -217,31 +222,56 @@ class DnsRecordRules
      * @param  string     $type 記錄類型
      * @param  string     $value 記錄值 (TXT 以外的類型使用)
      * @param  array|null $text  TXT 的字串陣列
-     * @return \Net_DNS2_RR
+     * @return RR
      */
     public static function buildRecord($fqdn, $ttl, $type, $value, $text = null)
     {
         $fqdn = rtrim($fqdn, '.') . '.';
 
         if (strtoupper($type) === 'TXT' && is_array($text)) {
-            $rr = \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN TXT \"x\"");
-            $rr->text = array_values($text);
+            $rr = RR::fromString("{$fqdn} {$ttl} IN TXT \"x\"");
+            $rr->text = array_map([self::class, 'rawText'], array_values($text));
 
             return $rr;
         }
 
-        // CAA：Net_DNS2 解析字串時會把值轉成小寫；值含大寫的既有記錄就會對不上而刪不掉
+        // CAA：NetDNS2 解析字串時會把值轉成小寫；值含大寫的既有記錄就會對不上而刪不掉
         // (DNS 對「刪除不存在的記錄」不報錯，畫面會顯示成功)。這裡直接指定欄位，保留原本的大小寫。
         if (strtoupper($type) === 'CAA' && preg_match('/^(\d{1,3})\s+(\S+)\s+"?(.*?)"?$/', trim((string) $value), $m)) {
-            $rr = \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN CAA {$m[1]} {$m[2]} \"x\"");
+            $rr = RR::fromString("{$fqdn} {$ttl} IN CAA {$m[1]} {$m[2]} \"x\"");
             $rr->flags = (int) $m[1];
-            $rr->tag   = $m[2];
-            $rr->value = $m[3];
+            $rr->tag   = self::rawText($m[2]);
+            $rr->value = self::rawText($m[3]);
 
             return $rr;
         }
 
-        return \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN {$type} {$value}");
+        return RR::fromString("{$fqdn} {$ttl} IN {$type} {$value}");
+    }
+
+    /** 記錄類型的名稱，例如 'A'、'TXT' */
+    public static function typeOf($rr)
+    {
+        return $rr->type->label();
+    }
+
+    /** DNS 伺服器回應的錯誤碼名稱 (例如 REFUSED)；不是伺服器回應的錯誤時回傳空字串 */
+    public static function rcodeName($e)
+    {
+        $error = \NetDNS2\ENUM\Error::tryFrom((int) $e->getCode());
+
+        return $error && strpos($error->name, 'DNS_') === 0 ? substr($error->name, 4) : '';
+    }
+
+    /**
+     * 建立內容完全照給的文字欄位。
+     * 直接 new Text($value) 會去掉頭尾的引號，所以用「長度 + 內容」的封包格式建立。
+     */
+    private static function rawText($value)
+    {
+        $offset = 0;
+
+        return new Text(chr(strlen($value)) . $value, $offset);
     }
 
     /**
@@ -249,22 +279,22 @@ class DnsRecordRules
      */
     public static function displayValue($rr)
     {
-        switch ($rr->type) {
+        switch (self::typeOf($rr)) {
             case 'A':
             case 'AAAA':
-                return $rr->address ?? '';
+                return (string) ($rr->address ?? '');
 
             case 'NS':
-                $value = $rr->nsdname ?? ($rr->ns ?? '');
+                $value = (string) ($rr->nsdname ?? '');
                 return empty($value) ? $value : rtrim($value, '.') . '.';
 
             case 'CNAME':
-                $value = $rr->cname ?? '';
+                $value = (string) ($rr->cname ?? '');
                 return empty($value) ? $value : rtrim($value, '.') . '.';
 
             case 'MX':
                 $preference = $rr->preference ?? '';
-                $exchange   = $rr->exchange ?? '';
+                $exchange   = (string) ($rr->exchange ?? '');
                 if (!empty($exchange)) {
                     $exchange = rtrim($exchange, '.') . '.';
                 }
@@ -275,13 +305,13 @@ class DnsRecordRules
 
             case 'SRV':
                 // 不特別處理的話會顯示成二進位 rdata，畫面是亂碼，也無法用它刪除
-                return "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim($rr->target, '.') . '.';
+                return "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim((string) $rr->target, '.') . '.';
 
             case 'CAA':
-                return "{$rr->flags} {$rr->tag} \"" . trim($rr->value, '"') . '"';
+                return "{$rr->flags} {$rr->tag} \"" . trim((string) $rr->value, '"') . '"';
 
             default:
-                return $rr->rdata ?? ($rr->address ?? '');
+                return (string) ($rr->rdata ?? '');
         }
     }
 
@@ -297,12 +327,12 @@ class DnsRecordRules
      * @param  string $fqdn         完整名稱
      * @param  string $type         記錄類型
      * @param  string $displayValue 列表上顯示的記錄值
-     * @return \Net_DNS2_RR|null|false 找到的記錄；null = Zone 裡沒有相符的記錄；false = 取不到 Zone 內容
+     * @return RR|null|false 找到的記錄；null = Zone 裡沒有相符的記錄；false = 取不到 Zone 內容
      */
     public static function findRecord($dnsServer, $zone, $fqdn, $type, $displayValue)
     {
         try {
-            $resolver = new Net_DNS2_Resolver(['nameservers' => [$dnsServer], 'timeout' => 5]);
+            $resolver = new Resolver(['nameservers' => [$dnsServer], 'timeout' => 5]);
             $response = $resolver->query(rtrim($zone, '.'), 'AXFR');
         } catch (\Exception $e) {
             return false;
@@ -313,11 +343,11 @@ class DnsRecordRules
         $wanted = trim((string) $displayValue);
 
         foreach ($response->answer as $rr) {
-            if ($rr->type === $type
-                && strtolower(rtrim($rr->name, '.')) === $fqdn
+            if (self::typeOf($rr) === $type
+                && strtolower(rtrim((string) $rr->name, '.')) === $fqdn
                 && trim((string) self::displayValue($rr)) === $wanted) {
-                // Net_DNS2_Updater 會用小寫的 Zone 名稱檢查記錄名稱，這裡統一成小寫
-                $rr->name = $fqdn;
+                // Updater 會用小寫的 Zone 名稱檢查記錄名稱，這裡統一成小寫
+                $rr->name = new Domain(Data::DATA_TYPE_RFC1035, $fqdn);
 
                 return $rr;
             }

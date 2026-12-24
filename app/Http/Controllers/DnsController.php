@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
-use Net_DNS2_Resolver;
-use Net_DNS2_Updater;
-use Net_DNS2_RR;
-use Net_DNS2_Exception;
+use NetDNS2\Resolver;
+use NetDNS2\Updater;
+use NetDNS2\RR;
+use NetDNS2\Exception as DnsException;
 use Carbon\Carbon;
 
 class DnsController extends Controller 
@@ -78,7 +78,7 @@ class DnsController extends Controller
         }
 
         try {
-            $resolver = new Net_DNS2_Resolver([
+            $resolver = new Resolver([
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -86,8 +86,8 @@ class DnsController extends Controller
             $response = $resolver->query($this->zoneDomain, 'AXFR');
 
             foreach ($response->answer as $rr) {
-                if ($rr->type !== 'SOA') {
-                    $rawName = rtrim($rr->name, '.'); // 轉送回來的名稱 (如: chc.edu.tw)
+                if (\App\Support\DnsRecordRules::typeOf($rr) !== 'SOA') {
+                    $rawName = rtrim((string) $rr->name, '.'); // 轉送回來的名稱 (如: chc.edu.tw)
                     
                     // 1. 名稱轉換：如果等於 zoneDomain，名稱統一轉成 '@'
                     $displayName = \App\Support\DnsRecordRules::relativeName($rawName, $this->zoneDomain);
@@ -100,7 +100,7 @@ class DnsController extends Controller
 
                     // 💡 2. 進行 MySQL 備註比對（直接利用迴圈外整理好的 $notesMap）
                     $cleanName  = strtolower(rtrim($displayName, '.'));
-                    $cleanType  = strtoupper($rr->type);
+                    $cleanType  = strtoupper(\App\Support\DnsRecordRules::typeOf($rr));
                     $cleanValue = strtolower(rtrim($value, '.'));
                     $lookupKey  = "{$cleanName}|{$cleanType}|{$cleanValue}";
 
@@ -108,7 +108,7 @@ class DnsController extends Controller
 
                     $records[] = [
                         'name'       => $displayName,
-                        'type'       => $rr->type,
+                        'type'       => \App\Support\DnsRecordRules::typeOf($rr),
                         'ttl'        => $rr->ttl,
                         'value'      => trim($value),
                         'note'       => $note, // 成功帶入備註
@@ -117,7 +117,7 @@ class DnsController extends Controller
                 }
             }
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             $error = '無法抓取 Zone 記錄 (請確認 163.23.200.6 是否有開啟 allow-transfer): ' . $e->getMessage();
         }        
         $schools = config('chcschool.schools', []);        
@@ -173,7 +173,7 @@ class DnsController extends Controller
         }
 
         try {
-            $updater = new Net_DNS2_Updater($this->zoneDomain, [
+            $updater = new Updater($this->zoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -216,7 +216,7 @@ class DnsController extends Controller
 
             return redirect()->route('dns.index')->with('success', "成功新增紀錄：{$saveKey} ({$type})");
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             return redirect()->route('dns.index')->with('error', "新增失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
@@ -247,7 +247,7 @@ class DnsController extends Controller
         }
 
         try {
-            $updater = new Net_DNS2_Updater($this->zoneDomain, [
+            $updater = new Updater($this->zoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -272,7 +272,7 @@ class DnsController extends Controller
                     return redirect()->back()->with('error', '刪除失敗：在 DNS 上找不到這筆記錄（可能已被修改或刪除），請重新整理頁面後再試。');
                 }
             } else {
-                $rr = Net_DNS2_RR::fromString($rrString);
+                $rr = RR::fromString($rrString);
             }
             $updater->delete($rr);
             $updater->update();
@@ -286,7 +286,7 @@ class DnsController extends Controller
             // 💡 使用 back() 可自動彈回上一頁並帶入成功訊息
             return redirect()->back()->with('success', "成功刪除紀錄：{$name} ({$type})");
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             return redirect()->back()->with('error', "刪除失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
@@ -307,7 +307,7 @@ class DnsController extends Controller
 
         // 💡 判斷是否為 PTR 反解查詢 (包含 PTR 與前端帶來的 PTR6)
         if ($type === 'PTR' || $type === 'PTR6') {
-            $type = 'PTR'; // Net_DNS2 的標準查詢類型名稱皆為 PTR
+            $type = 'PTR'; // NetDNS2 的標準查詢類型名稱皆為 PTR
 
             // 1. 傳入標準 IPv4 (例: 163.23.200.10)
             if (filter_var($name, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
@@ -332,7 +332,7 @@ class DnsController extends Controller
         }
 
         try {
-            $resolver = new Net_DNS2_Resolver([
+            $resolver = new Resolver([
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 3,
             ]);
@@ -344,11 +344,11 @@ class DnsController extends Controller
                 foreach ($response->answer as $rr) {
                     // 💡 PTR 紀錄精準讀取 ptrdname 欄位
                     if ($type === 'PTR') {
-                        $val = $rr->ptrdname ?? ($rr->rdata ?? '');
+                        $val = (string) ($rr->ptrdname ?? '');
                     } elseif ($type === 'TXT' && !empty($rr->text)) {
-                        $val = is_array($rr->text) ? implode('', $rr->text) : $rr->text;
+                        $val = is_array($rr->text) ? implode('', $rr->text) : (string) $rr->text;
                     } else {
-                        $val = $rr->address ?? $rr->cname ?? $rr->nsdname ?? ($rr->rdata ?? '');
+                        $val = (string) ($rr->address ?? $rr->cname ?? $rr->nsdname ?? ($rr->rdata ?? ''));
                     }
 
                     if (!empty($val)) {
@@ -372,7 +372,7 @@ class DnsController extends Controller
                 ]);
             }
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             return response()->json([
                 'success' => false,
                 'title'   => '連線失敗或逾時',
@@ -457,7 +457,7 @@ class DnsController extends Controller
         }
 
         try {
-            $resolver = new Net_DNS2_Resolver([
+            $resolver = new Resolver([
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -467,8 +467,8 @@ class DnsController extends Controller
 
             foreach ($response->answer as $rr) {
                 // 過濾 SOA 與 NS 紀錄，只保留真正的 PTR 紀錄
-                if ($rr->type === 'PTR') {
-                    $rawName = rtrim($rr->name, '.'); // 例如: 100.64-26.93.23.163.in-addr.arpa 或 2.200.23.163.in-addr.arpa
+                if (\App\Support\DnsRecordRules::typeOf($rr) === 'PTR') {
+                    $rawName = rtrim((string) $rr->name, '.'); // 例如: 100.64-26.93.23.163.in-addr.arpa 或 2.200.23.163.in-addr.arpa
                     
                     // 抓出 IP 最後一碼主機號 (例如: "100" 或 "2")
                     $lastOctet = str_replace('.' . $ptrZoneDomain, '', $rawName);
@@ -477,7 +477,7 @@ class DnsController extends Controller
                     $fullIp = "{$baseSubnet}.{$lastOctet}";
 
                     // 處理 PTR 指向的主機域名 (ptrdname)
-                    $ptrdname = $rr->ptrdname ?? ($rr->rdata ?? '');
+                    $ptrdname = (string) ($rr->ptrdname ?? '');
                     if (!empty($ptrdname)) {
                         // 安全轉碼，避免非 UTF-8 字元引起 JSON/頁面渲染錯誤
                         $ptrdname = mb_convert_encoding($ptrdname, 'UTF-8', 'UTF-8');
@@ -497,7 +497,7 @@ class DnsController extends Controller
                     $records[] = [
                         'ip_last'    => $lastOctet,   // 最後一碼 IP (如 100)
                         'ip_full'    => $fullIp,      // 完整 IP (如 163.23.93.100)
-                        'type'       => $rr->type,    // PTR
+                        'type'       => \App\Support\DnsRecordRules::typeOf($rr),    // PTR
                         'ttl'        => $rr->ttl,     // TTL 秒數
                         'domain'     => $ptrdname,    // 指向的完整域名 (如 pc1.chc.edu.tw.)
                         'note'       => $note,        // 💡 帶入備註內容
@@ -511,7 +511,7 @@ class DnsController extends Controller
                 return (int)$a['ip_last'] <=> (int)$b['ip_last'];
             });
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             $error = "無法抓取 PTR 反解記錄 ({$ptrZoneDomain}): " . \App\Support\DnsRecordRules::errorText($e);
         }
 
@@ -585,12 +585,12 @@ class DnsController extends Controller
 
         try {
             // 💡 1. 類別名稱加上全域反斜線 \
-            $updater = new \Net_DNS2_Updater($ptrZoneDomain, [
+            $updater = new Updater($ptrZoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
 
-            $rr = \Net_DNS2_RR::fromString($rrString);
+            $rr = RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
 
@@ -624,9 +624,9 @@ class DnsController extends Controller
             return redirect()->route('dns.ptr', ['networkSubnet' => $networkSubnet])
                             ->with('success', "成功新增 PTR 反解紀錄：{$fullIp} -> {$targetDomain}");
 
-        } catch (\Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             // 💡 3. Exception 加上反斜線，並解析標準錯誤碼
-            $rcodeName = \Net_DNS2_Lookups::$rcode_name[$e->getCode()] ?? '';
+            $rcodeName = \App\Support\DnsRecordRules::rcodeName($e);
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr', ['networkSubnet' => $networkSubnet])
@@ -678,7 +678,7 @@ class DnsController extends Controller
         }
 
         try {
-            $updater = new Net_DNS2_Updater($ptrZoneDomain, [
+            $updater = new Updater($ptrZoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -690,7 +690,7 @@ class DnsController extends Controller
                 $rrString .= " {$targetDomain}";
             }
 
-            $rr = Net_DNS2_RR::fromString($rrString);
+            $rr = RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
 
@@ -714,7 +714,7 @@ class DnsController extends Controller
 
             return redirect()->back()->with('success', "成功刪除 PTR 反解紀錄：{$fullIp}");
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             return redirect()->back()->with('error', "刪除 PTR 失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     } 
@@ -762,7 +762,7 @@ class DnsController extends Controller
             }
 
             try {
-                $resolver = new Net_DNS2_Resolver([
+                $resolver = new Resolver([
                     'nameservers' => [$this->dnsServer],
                     'timeout'     => 5,
                 ]);
@@ -770,12 +770,12 @@ class DnsController extends Controller
                 $response = $resolver->query($ptrZoneDomain, 'AXFR');
 
                 foreach ($response->answer as $rr) {
-                    if ($rr->type === 'PTR') {
+                    if (\App\Support\DnsRecordRules::typeOf($rr) === 'PTR') {
                         // 💡 修正 3：從 Bind9 抓出的紀錄名稱轉為小寫
-                        $rawName = strtolower(rtrim($rr->name, '.')); // 例如: 1.0.0.0...ip6.arpa
+                        $rawName = strtolower(rtrim((string) $rr->name, '.')); // 例如: 1.0.0.0...ip6.arpa
                         $hostPart = str_replace('.' . $ptrZoneDomain, '', $rawName);
 
-                        $ptrdname = $rr->ptrdname ?? ($rr->rdata ?? '');
+                        $ptrdname = (string) ($rr->ptrdname ?? '');
                         if (!empty($ptrdname)) {
                             $ptrdname = mb_convert_encoding($ptrdname, 'UTF-8', 'UTF-8');
                             $ptrdname = rtrim($ptrdname, '.') . '.';
@@ -801,7 +801,7 @@ class DnsController extends Controller
                         ];
                     }
                 }
-            } catch (Net_DNS2_Exception $e) {
+            } catch (DnsException $e) {
                 $error = "無法抓取 IPv6 PTR 反解記錄 ({$ptrZoneDomain}): " . \App\Support\DnsRecordRules::errorText($e);
             }
         }
@@ -860,12 +860,12 @@ class DnsController extends Controller
         $rrString = "{$ptrFqdn} {$ttlSeconds} IN PTR {$targetDomain}";
 
         try {
-            $updater = new \Net_DNS2_Updater($ptrZoneDomain, [
+            $updater = new Updater($ptrZoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
 
-            $rr = \Net_DNS2_RR::fromString($rrString);
+            $rr = RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
 
@@ -901,8 +901,8 @@ class DnsController extends Controller
             return redirect()->route('dns.ptr6', ['networkSubnet' => $networkSubnet])
                             ->with('success', "成功新增 IPv6 PTR 紀錄：{$targetDomain}");
 
-        } catch (\Net_DNS2_Exception $e) {
-            $rcodeName = \Net_DNS2_Lookups::$rcode_name[$e->getCode()] ?? '';
+        } catch (DnsException $e) {
+            $rcodeName = \App\Support\DnsRecordRules::rcodeName($e);
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr6', ['networkSubnet' => $networkSubnet])
@@ -931,7 +931,7 @@ class DnsController extends Controller
         $ptrFqdn       = $cleanRawFqdn . '.';
 
         try {
-            $updater = new Net_DNS2_Updater($ptrZoneDomain, [
+            $updater = new Updater($ptrZoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
@@ -941,7 +941,7 @@ class DnsController extends Controller
                 $rrString .= " " . rtrim($domain, '.') . '.';
             }
 
-            $rr = Net_DNS2_RR::fromString($rrString);
+            $rr = RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
 
@@ -964,7 +964,7 @@ class DnsController extends Controller
 
             return redirect()->back()->with('success', "成功刪除 IPv6 PTR 反解紀錄！");
 
-        } catch (Net_DNS2_Exception $e) {
+        } catch (DnsException $e) {
             return redirect()->back()->with('error', "刪除失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
