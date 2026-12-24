@@ -245,35 +245,95 @@ class DnsRecordRules
     }
 
     /**
-     * 找出 DNS 上與「列表顯示值」相符的那一筆 TXT 記錄，回傳它的字串陣列。
-     *
-     * 列表把 TXT 的多個字串用空白接起來顯示，字串邊界已經遺失；
-     * 刪除時若直接拿顯示值組 RR，含空白的值會被拆成多個字串而對不上，DNS 會回報成功但實際沒刪。
-     * 所以刪除 TXT 前先查出原始記錄的字串，再用 buildRecord() 建立要刪除的 RR。
-     *
-     * @return array|null 找不到或查詢失敗時回傳 null
+     * 列表上顯示的記錄值。新增時存備註、刪除時比對記錄，都以這個寫法為準。
      */
-    public static function findTxt($dnsServer, $fqdn, $displayValue)
+    public static function displayValue($rr)
     {
-        $fqdn = rtrim($fqdn, '.');
+        switch ($rr->type) {
+            case 'A':
+            case 'AAAA':
+                return $rr->address ?? '';
 
+            case 'NS':
+                $value = $rr->nsdname ?? ($rr->ns ?? '');
+                return empty($value) ? $value : rtrim($value, '.') . '.';
+
+            case 'CNAME':
+                $value = $rr->cname ?? '';
+                return empty($value) ? $value : rtrim($value, '.') . '.';
+
+            case 'MX':
+                $preference = $rr->preference ?? '';
+                $exchange   = $rr->exchange ?? '';
+                if (!empty($exchange)) {
+                    $exchange = rtrim($exchange, '.') . '.';
+                }
+                return trim("{$preference} {$exchange}");
+
+            case 'TXT':
+                return (isset($rr->text) && is_array($rr->text)) ? implode(' ', $rr->text) : ($rr->rdata ?? '');
+
+            case 'SRV':
+                // 不特別處理的話會顯示成二進位 rdata，畫面是亂碼，也無法用它刪除
+                return "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim($rr->target, '.') . '.';
+
+            case 'CAA':
+                return "{$rr->flags} {$rr->tag} \"" . trim($rr->value, '"') . '"';
+
+            default:
+                return $rr->rdata ?? ($rr->address ?? '');
+        }
+    }
+
+    /**
+     * 刪除前，從 DNS 上找出列表那一筆記錄的「原始內容」。
+     *
+     * 列表上的值是給人看的寫法 (TXT 的字串邊界、CAA 的大小寫等細節已經遺失)，
+     * 拿它重組 RR 可能和 DNS 上的內容對不上；而 DNS 對「刪除不存在的記錄」不會報錯，
+     * 畫面就會顯示成功卻沒刪掉。所以改成取回 DNS 上的原始記錄，用它來刪，並在找不到時明確回報。
+     *
+     * @param  string $dnsServer    DNS 伺服器
+     * @param  string $zone         Zone 名稱
+     * @param  string $fqdn         完整名稱
+     * @param  string $type         記錄類型
+     * @param  string $displayValue 列表上顯示的記錄值
+     * @return \Net_DNS2_RR|null|false 找到的記錄；null = Zone 裡沒有相符的記錄；false = 取不到 Zone 內容
+     */
+    public static function findRecord($dnsServer, $zone, $fqdn, $type, $displayValue)
+    {
         try {
-            $resolver = new Net_DNS2_Resolver(['nameservers' => [$dnsServer], 'timeout' => 3, 'recurse' => false]);
-            $response = $resolver->query($fqdn, 'TXT');
+            $resolver = new Net_DNS2_Resolver(['nameservers' => [$dnsServer], 'timeout' => 5]);
+            $response = $resolver->query(rtrim($zone, '.'), 'AXFR');
         } catch (\Exception $e) {
-            return null;
+            return false;
         }
 
+        $fqdn   = strtolower(rtrim($fqdn, '.'));
+        $type   = strtoupper($type);
         $wanted = trim((string) $displayValue);
+
         foreach ($response->answer as $rr) {
-            if ($rr->type === 'TXT'
-                && strcasecmp(rtrim($rr->name, '.'), $fqdn) === 0
-                && trim(implode(' ', $rr->text)) === $wanted) {
-                return $rr->text;
+            if ($rr->type === $type
+                && strtolower(rtrim($rr->name, '.')) === $fqdn
+                && trim((string) self::displayValue($rr)) === $wanted) {
+                // Net_DNS2_Updater 會用小寫的 Zone 名稱檢查記錄名稱，這裡統一成小寫
+                $rr->name = $fqdn;
+
+                return $rr;
             }
         }
 
         return null;
+    }
+
+    /**
+     * DNS 操作失敗時給使用者看的原因。連不上伺服器時例外訊息常是空字串，補上說明。
+     */
+    public static function errorText($e)
+    {
+        $message = trim(mb_convert_encoding((string) $e->getMessage(), 'UTF-8', 'UTF-8'));
+
+        return $message !== '' ? $message : '無法連線到 DNS 伺服器，或伺服器沒有回應。';
     }
 
     /**

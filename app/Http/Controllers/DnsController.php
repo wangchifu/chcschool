@@ -93,50 +93,7 @@ class DnsController extends Controller
                     $displayName = \App\Support\DnsRecordRules::relativeName($rawName, $this->zoneDomain);
 
                     // 2. 針對 NS、CNAME、MX、A/AAAA 精確拿取原始紀錄值（保留真實點號）
-                    $value = '';
-                    switch ($rr->type) {
-                        case 'A':
-                        case 'AAAA':
-                            $value = $rr->address ?? '';
-                            break;
-                        case 'NS':
-                            $value = $rr->nsdname ?? ($rr->ns ?? '');
-                            if (!empty($value)) {
-                                $value = rtrim($value, '.') . '.';
-                            }
-                            break;
-                        case 'CNAME':
-                            $value = $rr->cname ?? '';
-                            if (!empty($value)) {
-                                $value = rtrim($value, '.') . '.';
-                            }
-                            break;
-                        case 'MX':
-                            $preference = $rr->preference ?? '';
-                            $exchange   = $rr->exchange ?? '';
-                            if (!empty($exchange)) {
-                                $exchange = rtrim($exchange, '.') . '.';
-                            }
-                            $value = trim("{$preference} {$exchange}");
-                            break;
-                        case 'TXT':
-                            if (isset($rr->text) && is_array($rr->text)) {
-                                $value = implode(' ', $rr->text);
-                            } else {
-                                $value = $rr->rdata ?? '';
-                            }
-                            break;
-                        case 'SRV':
-                            // 原本落到 default 會顯示成二進位 rdata，畫面是亂碼，也無法用它刪除
-                            $value = "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim($rr->target, '.') . '.';
-                            break;
-                        case 'CAA':
-                            $value = "{$rr->flags} {$rr->tag} \"" . trim($rr->value, '"') . '"';
-                            break;
-                        default:
-                            $value = $rr->rdata ?? ($rr->address ?? '');
-                            break;
-                    }                    
+                    $value = \App\Support\DnsRecordRules::displayValue($rr);
 
                     // 判斷該名稱是否在 3 小時內新增過
                     $createdAt = isset($recentAdded[$displayName]) ? Carbon::parse($recentAdded[$displayName]) : null;
@@ -260,7 +217,7 @@ class DnsController extends Controller
             return redirect()->route('dns.index')->with('success', "成功新增紀錄：{$saveKey} ({$type})");
 
         } catch (Net_DNS2_Exception $e) {
-            return redirect()->route('dns.index')->with('error', "新增失敗: " . $e->getMessage());
+            return redirect()->route('dns.index')->with('error', "新增失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
 
@@ -305,16 +262,15 @@ class DnsController extends Controller
                 $rrString .= " {$value}";
             }
 
-            // TXT 的顯示值不含字串邊界：先向 DNS 查出原始字串再刪，否則含空白的值會刪不到。
-            if ($type === 'TXT' && !empty($value)) {
-                $txtStrings = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value);
-                if ($txtStrings === null) {
-                    // 對不上就不要送出刪除：DNS 對「刪除不存在的記錄」不會報錯，會變成顯示成功卻沒刪掉
-                    return redirect()->back()->with('error', '刪除失敗：在 DNS 上找不到內容相符的 TXT 記錄（可能已被修改或刪除，或暫時查詢不到），請重新整理頁面後再試。');
+            if (!empty($value)) {
+                // 取回 DNS 上的原始記錄來刪，確保真的刪到列表上這一筆 (說明見 DnsRecordRules::findRecord)
+                $rr = \App\Support\DnsRecordRules::findRecord($this->dnsServer, $this->zoneDomain, $fullName, $type, $value);
+                if ($rr === false) {
+                    return redirect()->back()->with('error', '刪除失敗：無法向 DNS 伺服器取得 Zone 內容，沒有執行刪除，請稍後再試。');
                 }
-                $rr = \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'TXT', '', $txtStrings);
-            } elseif ($type === 'CAA' && !empty($value)) {
-                $rr = \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'CAA', $value);
+                if ($rr === null) {
+                    return redirect()->back()->with('error', '刪除失敗：在 DNS 上找不到這筆記錄（可能已被修改或刪除），請重新整理頁面後再試。');
+                }
             } else {
                 $rr = Net_DNS2_RR::fromString($rrString);
             }
@@ -331,7 +287,7 @@ class DnsController extends Controller
             return redirect()->back()->with('success', "成功刪除紀錄：{$name} ({$type})");
 
         } catch (Net_DNS2_Exception $e) {
-            return redirect()->back()->with('error', "刪除失敗: " . $e->getMessage());
+            return redirect()->back()->with('error', "刪除失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
 
@@ -420,7 +376,7 @@ class DnsController extends Controller
             return response()->json([
                 'success' => false,
                 'title'   => '連線失敗或逾時',
-                'message' => "無法從 DNS 伺服器取得回應：\n" . mb_convert_encoding($e->getMessage(), 'UTF-8', 'UTF-8'),
+                'message' => "無法從 DNS 伺服器取得回應：\n" . \App\Support\DnsRecordRules::errorText($e),
             ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
         }
     }
@@ -556,7 +512,7 @@ class DnsController extends Controller
             });
 
         } catch (Net_DNS2_Exception $e) {
-            $error = "無法抓取 PTR 反解記錄 ({$ptrZoneDomain}): " . mb_convert_encoding($e->getMessage(), 'UTF-8', 'UTF-8');
+            $error = "無法抓取 PTR 反解記錄 ({$ptrZoneDomain}): " . \App\Support\DnsRecordRules::errorText($e);
         }
 
         $schools = config('chcschool.schools', []);
@@ -674,7 +630,7 @@ class DnsController extends Controller
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr', ['networkSubnet' => $networkSubnet])
-                            ->with('error', "新增 PTR 失敗: " . $e->getMessage() . $extraMsg);
+                            ->with('error', "新增 PTR 失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
         }
     }
 
@@ -759,7 +715,7 @@ class DnsController extends Controller
             return redirect()->back()->with('success', "成功刪除 PTR 反解紀錄：{$fullIp}");
 
         } catch (Net_DNS2_Exception $e) {
-            return redirect()->back()->with('error', "刪除 PTR 失敗: " . mb_convert_encoding($e->getMessage(), 'UTF-8', 'UTF-8'));
+            return redirect()->back()->with('error', "刪除 PTR 失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     } 
 
@@ -846,7 +802,7 @@ class DnsController extends Controller
                     }
                 }
             } catch (Net_DNS2_Exception $e) {
-                $error = "無法抓取 IPv6 PTR 反解記錄 ({$ptrZoneDomain}): " . mb_convert_encoding($e->getMessage(), 'UTF-8', 'UTF-8');
+                $error = "無法抓取 IPv6 PTR 反解記錄 ({$ptrZoneDomain}): " . \App\Support\DnsRecordRules::errorText($e);
             }
         }
 
@@ -950,7 +906,7 @@ class DnsController extends Controller
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr6', ['networkSubnet' => $networkSubnet])
-                            ->with('error', "新增失敗: " . $e->getMessage() . $extraMsg);
+                            ->with('error', "新增失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
         }        
     }
 
@@ -1009,7 +965,7 @@ class DnsController extends Controller
             return redirect()->back()->with('success', "成功刪除 IPv6 PTR 反解紀錄！");
 
         } catch (Net_DNS2_Exception $e) {
-            return redirect()->back()->with('error', "刪除失敗: " . mb_convert_encoding($e->getMessage(), 'UTF-8', 'UTF-8'));
+            return redirect()->back()->with('error', "刪除失敗: " . \App\Support\DnsRecordRules::errorText($e));
         }
     }
 
