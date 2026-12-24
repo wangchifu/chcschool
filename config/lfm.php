@@ -9,7 +9,8 @@ $imageTypes = ['image/jpeg', 'image/pjpeg', 'image/png', 'image/gif', 'image/svg
 return [
 
     'use_package_routes' => true,
-    'middlewares' => ['web', 'auth'],
+    // 只有行政人員與管理員能使用 (套件的上傳、改名、刪除等路由都套用)
+    'middlewares' => ['web', 'auth', 'admin_exec'],
     'url_prefix' => 'laravel-filemanager',
 
     // 每人一個私人資料夾 (資料夾名稱為使用者 id)，另有共用資料夾
@@ -57,9 +58,18 @@ return [
 
     // 不允許上傳可執行的檔案
     'disallowed_mimetypes' => ['text/x-php', 'text/html'],
-    'disallowed_extensions' => ['php', 'phtml', 'phar', 'html', 'htm'],
+    'disallowed_extensions' => ['php', 'phtml', 'phar', 'pht', 'shtml', 'htaccess', 'html', 'htm'],
 
     'item_columns' => ['name', 'url', 'time', 'icon', 'is_file', 'is_image', 'thumb_url'],
+
+    // 上傳的照片重新存檔並轉正，去掉拍攝地點 (GPS) 等資訊；檔案管理員的圖片任何人都看得到
+    'optimize_uploaded_images' => [
+        'enabled' => true,
+        'mimetypes' => ['image/jpeg', 'image/pjpeg'],
+        'quality' => 90,
+        'progressive' => false,
+        'keep_original_when_larger' => false,
+    ],
 
     'should_create_thumbnails' => true,
     'thumb_folder_name' => 'thumbs',

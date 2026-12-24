@@ -173,7 +173,7 @@
                 $insite = ($post->insite != null) ? $post->insite : 0;
             ?>
             <span class="mr-2">類別：<a href="{{ route('posts.type',$insite) }}" title="分類：{{ $post_type_array[$insite] }}" aria-label="分類：{{ $post_type_array[$insite] }}">{{ $post_type_array[$insite] }}</a></span>
-            <span class="mr-2">張貼者：<a href="{{ route('posts.job_title',$post->job_title) }}" title="張貼者：{{ $post->job_title }}" aria-label="張貼者：{{ $post->job_title }}">{{ $post->job_title }}</a></span>
+            <span class="mr-2">張貼者：<a href="{{ route('posts.job_title', $post->job_title ?: '-') }}" title="張貼者：{{ $post->job_title }}" aria-label="張貼者：{{ $post->job_title }}">{{ $post->job_title }}</a></span>
             @if($post->die_date)
                 <span class="mr-2">張貼至：{{ $post->die_date }} 止</span>
             @endif

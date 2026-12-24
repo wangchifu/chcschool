@@ -100,7 +100,7 @@ $inbox_posts = \App\Post::where('inbox',1)
             </td>
             <td>
                 {{-- 發佈者超連結套用高對比藍色 --}}
-                <a href="{{ route('posts.job_title',$post->job_title) }}" class="post-a11y-link font-weight-bold" title="查看發佈者 {{ $post->job_title }} 的所有公告" aria-label="查看發佈者 {{ $post->job_title }} 的所有公告">{{ $post->job_title }}</a>
+                <a href="{{ route('posts.job_title', $post->job_title ?: '-') }}" class="post-a11y-link font-weight-bold" title="查看發佈者 {{ $post->job_title }} 的所有公告" aria-label="查看發佈者 {{ $post->job_title }} 的所有公告">{{ $post->job_title }}</a>
             </td>
             <td class="text-center">
                 {{ $post->views }}

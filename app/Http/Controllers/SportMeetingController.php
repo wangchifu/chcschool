@@ -154,6 +154,15 @@ class SportMeetingController extends Controller
                     break;
                 }
 
+                // 表格下方的備註 (例如「共 25 人」) 不是學生
+                if (empty($line['學號']) || empty($line['年級(數字)'])) {
+                    continue;
+                }
+
+                if (!$line['生日(西元)'] instanceof \DateTimeInterface) {
+                    return back()->withErrors(['「' . $line['姓名'] . '」的生日不是日期格式，請檢查 excel 檔']);
+                }
+
                 // 收集導師資料
                 $classTeachers[$line['年級(數字)']][$line['班序(數字)']] = $line['導師姓名'];
 
@@ -1268,9 +1277,9 @@ class SportMeetingController extends Controller
             unlink($odt_folder.'/自訂獎狀.odt');
         }
         if ($zip->open($odt_folder.'/自訂獎狀.odt', ZipArchive::CREATE) === TRUE) {
-            $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
-            $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
-            $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
+            if (is_file($odt_folder . '/demo/manifest.rdf')) $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
+            if (is_file($odt_folder . '/demo/meta.xml')) $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
+            if (is_file($odt_folder . '/demo/settings.xml')) $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
 
             $content = $odt_folder . '/demo/content.xml';
             if (file_exists($content)) {
@@ -1304,7 +1313,7 @@ class SportMeetingController extends Controller
 
                 $zip->addFile($odt_folder . '/demo/content2.xml', 'content.xml');
                 $zip->addFile($odt_folder . '/demo/mimetype', 'mimetype');
-                $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
+                if (is_file($odt_folder . '/demo/styles.xml')) $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
                 $zip->addFile($odt_folder . '/demo/META-INF/manifest.xml', 'META-INF/manifest.xml');
 
 
@@ -1487,9 +1496,9 @@ class SportMeetingController extends Controller
         }
 
         if ($zip->open($odt_folder.'/'.$year.'年級'.$sex.'子組'.$item->name.'獎狀.odt', ZipArchive::CREATE) === TRUE) {
-            $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
-            $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
-            $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
+            if (is_file($odt_folder . '/demo/manifest.rdf')) $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
+            if (is_file($odt_folder . '/demo/meta.xml')) $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
+            if (is_file($odt_folder . '/demo/settings.xml')) $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
 
             $content = $odt_folder . '/demo/content.xml';
             if (file_exists($content)) {
@@ -1640,7 +1649,7 @@ class SportMeetingController extends Controller
 
                 $zip->addFile($odt_folder . '/demo/content2.xml', 'content.xml');
                 $zip->addFile($odt_folder . '/demo/mimetype', 'mimetype');
-                $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
+                if (is_file($odt_folder . '/demo/styles.xml')) $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
                 $zip->addFile($odt_folder . '/demo/META-INF/manifest.xml', 'META-INF/manifest.xml');
 
 
@@ -1675,9 +1684,9 @@ class SportMeetingController extends Controller
         }
 
         if ($zip->open($odt_folder.'/'.$year.'年級'.$sex.'子組'.$item->name.'獎狀.odt', ZipArchive::CREATE) === TRUE) {
-            $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
-            $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
-            $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
+            if (is_file($odt_folder . '/demo/manifest.rdf')) $zip->addFile($odt_folder . '/demo/manifest.rdf', 'manifest.rdf');
+            if (is_file($odt_folder . '/demo/meta.xml')) $zip->addFile($odt_folder . '/demo/meta.xml', 'meta.xml');
+            if (is_file($odt_folder . '/demo/settings.xml')) $zip->addFile($odt_folder . '/demo/settings.xml', 'settings.xml');
 
             $content = $odt_folder . '/demo/content.xml';
             if (file_exists($content)) {
@@ -1770,7 +1779,7 @@ class SportMeetingController extends Controller
 
                 $zip->addFile($odt_folder . '/demo/content2.xml', 'content.xml');
                 $zip->addFile($odt_folder . '/demo/mimetype', 'mimetype');
-                $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
+                if (is_file($odt_folder . '/demo/styles.xml')) $zip->addFile($odt_folder . '/demo/styles.xml', 'styles.xml');
                 $zip->addFile($odt_folder . '/demo/META-INF/manifest.xml', 'META-INF/manifest.xml');
 
                 $zip->close();
@@ -1850,7 +1859,8 @@ class SportMeetingController extends Controller
             
 
         }        
-        ksort($year_item);
+        $year_order = array_flip(['幼小','幼中','幼大',1,2,3,4,5,6,7,8,9]);
+        uksort($year_item, function ($a, $b) use ($year_order) { return ($year_order[$a] ?? 99) <=> ($year_order[$b] ?? 99); });
         
         //dd($year_item);
         //dd($student_score);
@@ -1919,7 +1929,8 @@ class SportMeetingController extends Controller
             }
 
         }
-        ksort($year_item);
+        $year_order = array_flip(['幼小','幼中','幼大',1,2,3,4,5,6,7,8,9]);
+        uksort($year_item, function ($a, $b) use ($year_order) { return ($year_order[$a] ?? 99) <=> ($year_order[$b] ?? 99); });
         
         // 建立 PhpWord 實例
         $phpWord = new PhpWord();             

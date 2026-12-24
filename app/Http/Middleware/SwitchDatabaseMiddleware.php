@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 use App\Sql;
 
 class SwitchDatabaseMiddleware
@@ -48,12 +49,17 @@ class SwitchDatabaseMiddleware
                 $file = database_path('sqls') . '/' . $v;
                 
                 if (file_exists($file)) {
-                    DB::unprepared(file_get_contents($file));
-                    
-                    Sql::create([
-                        'name' => $v,
-                        'install' => 1,
-                    ]);
+                    try {
+                        DB::unprepared(file_get_contents($file));
+
+                        Sql::create([
+                            'name' => $v,
+                            'install' => 1,
+                        ]);
+                    } catch (\Throwable $e) {
+                        // 單一升級檔失敗時記錄下來，不要讓整個學校網站打不開
+                        Log::error('SQL 升級失敗：' . DB::getDatabaseName() . ' ' . $v . '：' . $e->getMessage());
+                    }
                 }
             }
         }

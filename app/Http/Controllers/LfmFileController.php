@@ -27,6 +27,12 @@ class LfmFileController extends Controller
             abort(404);
         }
 
-        return response()->file($file);
+        // 每次向伺服器確認檔案有沒有更新，換掉或刪除的檔案才不會繼續顯示舊的
+        $response = response()->file($file);
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-cache');
+        $response->isNotModified(request());
+
+        return $response;
     }
 }

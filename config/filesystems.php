@@ -46,8 +46,10 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app'),
-            // 新版預設建立 0700 的資料夾；維持舊版的 0755 / 0644，其他帳號 (備份、維護) 才讀得到
-            'visibility' => 'public',
+            // 新版預設建立 0700 的資料夾；維持舊版的 0755，其他帳號 (備份、維護) 才讀得到
+            'directory_visibility' => 'public',
+            // 存檔失敗時要報錯，否則畫面顯示成功但附件不見
+            'throw' => true,
         ],
 
         'public' => [
@@ -55,6 +57,7 @@ return [
             'root' => storage_path('app/public'),
             'url' => env('APP_URL').'/storage',
             'visibility' => 'public',
+            'throw' => true,
         ],
 
         // 檔案管理員 (laravel-filemanager) 用；root 與 url 會在 AppServiceProvider 依學校代碼設定

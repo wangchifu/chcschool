@@ -594,6 +594,8 @@ Route::group(['middleware' => 'admin_exec'], function () {
     ]], function () {
         Route::get('/laravel-filemanager', '\UniSharp\LaravelFilemanager\Controllers\LfmController@show');
         Route::post('/laravel-filemanager/upload', '\UniSharp\LaravelFilemanager\Controllers\UploadController@upload');
+        // 改名時保留副檔名，避免改成 .php 之類可執行的檔案
+        Route::get('/laravel-filemanager/rename', 'LfmRenameController@getRename');
     });
 
     //圖片連結管理

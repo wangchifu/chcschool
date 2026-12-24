@@ -168,7 +168,7 @@
                             @endif
                         </td>
                         <td>
-                            <a href="{{ route('posts.job_title',$post->job_title) }}" title="查看發佈者 {{ $post->job_title }} 的所有公告" aria-label="查看發佈者 {{ $post->job_title }} 的所有公告">{{ $post->job_title }}</a>
+                            <a href="{{ route('posts.job_title', $post->job_title ?: '-') }}" title="查看發佈者 {{ $post->job_title }} 的所有公告" aria-label="查看發佈者 {{ $post->job_title }} 的所有公告">{{ $post->job_title }}</a>
                         </td>
                         <td class="text-center">
                             {{ $post->views }}

@@ -21,8 +21,8 @@
             <div class="mb-3 d-flex align-items-center gap-2 flex-wrap">
                 <span class="fw-bold text-secondary">選擇管理的網域：</span>
                 @foreach($dns_data['ipv4'] as $domain)
-                    <a href="{{ route('dns.index', ['domain' => $domain]) }}" 
-                       class="btn btn-sm {{ (request('domain') === $domain || $zoneDomain === $domain) ? 'btn-primary' : 'btn-outline-primary' }}">
+                    <a href="{{ route('dns.index', ['my_zoneDomain' => $domain]) }}" 
+                       class="btn btn-sm {{ $zoneDomain === $domain ? 'btn-primary' : 'btn-outline-primary' }}">
                         🌐 {{ $domain }}
                     </a>
                 @endforeach

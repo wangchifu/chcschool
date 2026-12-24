@@ -388,6 +388,15 @@ class FixController extends Controller
                     break;
                 }
 
+                // 表格下方的備註 (例如「共 25 人」) 不是學生
+                if (empty($line['學號']) || empty($line['年級(數字)'])) {
+                    continue;
+                }
+
+                if (!$line['生日(西元)'] instanceof \DateTimeInterface) {
+                    return back()->withErrors(['「' . $line['姓名'] . '」的生日不是日期格式，請檢查 excel 檔']);
+                }
+
                 // 收集導師資料
                 $classTeachers[$line['年級(數字)']][$line['班序(數字)']] = $line['導師姓名'];
 

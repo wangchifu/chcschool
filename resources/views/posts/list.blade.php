@@ -157,7 +157,7 @@
                     @endif
                 </td>
                 <td>
-                    <a href="{{ route('posts.job_title',$post->job_title) }}">{{ $post->job_title }}</a>
+                    <a href="{{ route('posts.job_title', $post->job_title ?: '-') }}">{{ $post->job_title }}</a>
                 </td>
                 <td>
                     {{ $post->views }}

@@ -277,7 +277,7 @@ class ClubsController extends Controller
             ->where('class_id', $class_id)
             ->first();
         if ($check2) {
-            return back()->withErrors(['errors' => [$request->input['name'] . ' 此類別中已經有設定此名稱的社團！']]);
+            return back()->withErrors(['errors' => [$request->input('name') . ' 此類別中已經有設定此名稱的社團！']]);
         } else {
             $att = $request->all();
             $att['no'] = $no;
@@ -462,6 +462,15 @@ class ClubsController extends Controller
 
                 if (empty($line['姓名']) && empty($line['年級(數字)'])) {
                     break;
+                }
+
+                // 表格下方的備註 (例如「共 25 人」) 不是學生
+                if (empty($line['學號']) || empty($line['年級(數字)'])) {
+                    continue;
+                }
+
+                if (!$line['生日(西元)'] instanceof \DateTimeInterface) {
+                    return back()->withErrors(['「' . $line['姓名'] . '」的生日不是日期格式，請檢查 excel 檔']);
                 }
 
                 // 收集導師資料
@@ -1505,7 +1514,7 @@ class ClubsController extends Controller
 
         foreach ($students as $k => $v) {
             $objExcel->getActiveSheet()->setCellValue('A' . $baseRow, $v['no']);
-            $v['name'] = mb_convert_encoding(mb_convert_encoding($v['name'], 'big5', 'utf-8'), 'utf-8', 'big5');
+            $v['name'] = mb_convert_encoding(mb_convert_encoding($v['name'], 'CP950', 'utf-8'), 'utf-8', 'CP950');
             $objExcel->getActiveSheet()->setCellValue('B' . $baseRow, $v['name']);
             $objExcel->getActiveSheet()->setCellValue('C' . $baseRow, '');
             $objExcel->getActiveSheet()->setCellValue('D' . $baseRow, (string)(int)$v['num']);

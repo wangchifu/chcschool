@@ -3,8 +3,11 @@
 namespace App\Support;
 
 use Illuminate\Support\Collection;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\Csv;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -37,17 +40,29 @@ class FastExcel
 
         $reader = IOFactory::createReaderForFile($path, [IOFactory::READER_XLSX, IOFactory::READER_XLS, IOFactory::READER_ODS, IOFactory::READER_CSV]);
         $reader->setReadEmptyCells(false);
+        if ($reader instanceof Csv) {
+            // csv 內容一律當文字，113e05 這類代碼才不會變成數字
+            $reader->setValueBinder(new StringValueBinder());
+        }
         $spreadsheet = $reader->load($path);
         $sheet = $spreadsheet->getSheet(0);
 
+        // 只讀有內容的儲存格：遠處誤打的一格不會讓程式把中間上百萬列都讀進來
+        $cells = [];
+        foreach ($sheet->getCellCollection()->getCoordinates() as $coordinate) {
+            [$column, $rowNumber] = Coordinate::indexesFromString($coordinate);
+            $cells[$rowNumber][$column - 1] = $this->cellValue($sheet->getCell($coordinate));
+        }
+        ksort($cells);
+
         $headers = null;
         $rows = [];
-        foreach ($sheet->getRowIterator() as $row) {
+        foreach ($cells as $cellRow) {
+            // 標題列決定欄數，之後各列只看這個範圍
+            $width = $headers === null ? max(array_keys($cellRow)) + 1 : count($headers);
             $values = [];
-            $cells = $row->getCellIterator();
-            $cells->setIterateOnlyExistingCells(false);
-            foreach ($cells as $cell) {
-                $values[] = $this->cellValue($cell);
+            for ($index = 0; $index < $width; $index++) {
+                $values[] = $cellRow[$index] ?? '';
             }
 
             if (!array_filter($values, function ($value) {
@@ -67,7 +82,6 @@ class FastExcel
                 continue;
             }
 
-            $values = array_slice(array_pad($values, count($headers), ''), 0, count($headers));
             $rows[] = array_combine($headers, $values);
         }
         $spreadsheet->disconnectWorksheets();

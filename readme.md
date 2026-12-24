@@ -16,6 +16,16 @@ php artisan migrate<br>
 php artisan db:seed<br>
 新增資料庫名為 chcschool 編碼 utf8mb4_vietnamese_ci	<br>
 新增該校代碼資料庫，如 s074xxx<br>
+### 從 PHP 7 / Laravel 5.7 升級時的注意事項
+1. `.env` 的值若含有 `#` 或反斜線 `\`，要用單引號包起來，例如 `DB_PASSWORD='ab#c'`，否則會被截斷或無法啟動<br>
+2. `.env` 沒有加密的郵件主機請設 `MAIL_ENCRYPTION=null`<br>
+3. 確認每間學校資料庫的 `sqls` 表都已有 `database/sqls` 裡的檔案；套用失敗會記錄在 `storage/logs`<br>
+4. 檔案管理員資料夾內若有檔名含看不見的字元，該資料夾會打不開。先找出來改名：<br>
+`find storage/app/public -name '*' | grep -P '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{FEFF}\x{E000}-\x{F8FF}]'`<br>
+5. 新的 php.ini 要重新設定 `upload_max_filesize`、`post_max_size`、`memory_limit`<br>
+6. 網頁伺服器不要執行上傳資料夾裡的 PHP，nginx 要放在 `location ~ \.php$` 之前：<br>
+`location ~* ^/storage/.*\.(php|phtml|phar|pht)$ { deny all; }`<br>
+7. 執行 `php artisan view:clear`、`php artisan config:clear`。切換後所有人需要重新登入一次<br>
 ### 設計模組功能
 編輯 ./config/chcschool.php<br>
     'modules'=>[<br>
