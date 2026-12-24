@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\PhotoLink;
 use App\PhotoType;
 use Illuminate\Http\Request;
+use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 
 class PhotoLinksController extends Controller
@@ -131,7 +132,7 @@ class PhotoLinksController extends Controller
             $att2['image'] = $image_name;
             $photo_link->update($att2);
 
-            ImageManager::gd()->read(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
+            ImageManager::usingDriver(GdDriver::class)->decodePath(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
                 ->save(storage_path('app/'.$folder.'/'.$image_name), quality: 90);
         }
 
@@ -258,7 +259,7 @@ class PhotoLinksController extends Controller
             $att2['image'] = $image_name;
             $photo_link->update($att2);
 
-            ImageManager::gd()->read(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
+            ImageManager::usingDriver(GdDriver::class)->decodePath(storage_path('app/'.$folder.'/'.$image_name))->scale(height: 500)
                 ->save(storage_path('app/'.$folder.'/'.$image_name), quality: 90);
         }
 

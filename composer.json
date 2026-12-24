@@ -9,8 +9,8 @@
     "type": "project",
     "require": {
         "php": "^8.3",
-        "guzzlehttp/guzzle": "^7.9",
-        "intervention/image": "^3.11",
+        "guzzlehttp/guzzle": "^8.8",
+        "intervention/image": "^4.4",
         "lab404/laravel-impersonate": "^1.7",
         "laravel/framework": "^13.0",
         "laravel/tinker": "^3.0",

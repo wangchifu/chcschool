@@ -9,6 +9,7 @@ use App\Setup;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
+use Intervention\Image\Drivers\Gd\Driver as GdDriver;
 use Intervention\Image\ImageManager;
 
 
@@ -247,7 +248,7 @@ class PostsController extends Controller
                 $photo->storeAs($folder.'/photos', $info2['original_filename']);
 
                 //縮圖
-                $img = ImageManager::gd()->read($photo->getRealPath());
+                $img = ImageManager::usingDriver(GdDriver::class)->decodePath($photo->getRealPath());
                 $img->scale(width: 1024)->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']), quality: 90);
             }
         }
@@ -515,7 +516,7 @@ class PostsController extends Controller
                 $photo->storeAs($folder.'/photos', $info2['original_filename']);
 
                 //縮圖
-                $img = ImageManager::gd()->read($photo->getRealPath());
+                $img = ImageManager::usingDriver(GdDriver::class)->decodePath($photo->getRealPath());
                 $img->scale(width: 1024)->save(storage_path('app/public/'. $school_code.'/posts/'.$post->id.'/photos/'.$info2['original_filename']), quality: 90);
             }
         }
