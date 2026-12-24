@@ -66,6 +66,9 @@ class DnsRecordRules
                 if (!filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
                     return self::fail('AAAA 記錄的值必須是 IPv6 位址，例如 2001:288:5400::1。');
                 }
+                // 列表顯示的是 DNS 回傳的展開寫法 (2001:288:5400:0:0:0:0:1)，備註要用同一種寫法存，
+                // 否則縮寫的 "::" 對不上，備註不會顯示，刪除時也清不掉
+                $store = implode(':', array_map('dechex', unpack('n8', inet_pton($value))));
                 break;
 
             case 'CNAME':
