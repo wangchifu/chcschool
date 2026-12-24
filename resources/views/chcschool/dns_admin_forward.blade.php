@@ -25,6 +25,9 @@
                     </div>
                 </div>
 
+                <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
+                @include('chcschool.dns_admin_zone_nav', ['currentZone' => $zoneDomain])
+
                 <!-- 2. 原本的 Zone 資訊與動作按鈕區 (標題改為小字/副標樣式) -->
                 <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
                     <div class="d-flex align-items-center gap-3">
@@ -48,6 +51,20 @@
                     </div>
                 </div>                
                 <div class="card-body p-0">
+                    <!-- 搜尋框：即時篩選下方記錄 -->
+                    <div class="p-2 border-bottom bg-white">
+                        <div class="input-group input-group-sm">
+                            <!-- 類型下拉：選項由下方 JS 依此 Zone 實際有的類型產生 -->
+                            <select id="record-type-filter" class="form-select" style="max-width: 170px;" aria-label="依類型篩選">
+                                <option value="">全部類型</option>
+                            </select>
+                            <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                            <input type="search" id="record-search-input" class="form-control" autocomplete="off"
+                                   placeholder="搜尋域名、類型、記錄值或備註（可用空白分隔多個關鍵字，例如：www A）"
+                                   aria-label="搜尋記錄">
+                            <span class="input-group-text bg-white text-muted" id="record-search-count"></span>
+                        </div>
+                    </div>
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-dark">
@@ -62,7 +79,7 @@
                             <tbody>
                                 @forelse($records as $record)
                                     {{-- 判斷是否有 created_at，若有代表在 3 小時內，套用高亮綠色 --}}
-                                    <tr class="{{ !empty($record['created_at']) ? 'table-success' : '' }}">
+                                    <tr class="record-row {{ !empty($record['created_at']) ? 'table-success' : '' }}">
                                         <td class="ps-3">
                                             <code>{{ $record['name'] }}</code>
                                             @if(!empty($record['created_at']))
@@ -125,6 +142,9 @@
                                         </td>
                                     </tr>
                                 @endforelse
+                                <tr id="record-search-empty" class="d-none">
+                                    <td colspan="5" class="text-center py-4 text-muted">找不到符合搜尋條件的記錄。</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -237,6 +257,56 @@
         <!-- Bootstrap & JavaScript 邏輯 -->
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
         <script>
+            // 記錄搜尋：比對域名、類型、TTL、記錄值與備註 (不含操作按鈕)
+            document.addEventListener('DOMContentLoaded', function () {
+                const searchInput = document.getElementById('record-search-input');
+                const searchCount = document.getElementById('record-search-count');
+                const emptyRow    = document.getElementById('record-search-empty');
+                const rows = [...document.querySelectorAll('tr.record-row')].map(row => ({
+                    row,
+                    text: [...row.cells].slice(0, 4).map(td => td.textContent).join(' ')
+                        .replace(/\s+/g, ' ').trim().toLowerCase(),
+                    type: row.cells[1].textContent.trim().toLowerCase(),
+                }));
+
+                // 依此 Zone 實際出現的類型建立下拉選項 (附筆數)
+                const typeFilter = document.getElementById('record-type-filter');
+                const typeCounts = {};
+                rows.forEach(r => { typeCounts[r.type] = (typeCounts[r.type] || 0) + 1; });
+                Object.keys(typeCounts).sort().forEach(type => {
+                    const option = document.createElement('option');
+                    option.value = type;
+                    option.textContent = `${type.toUpperCase()} (${typeCounts[type]})`;
+                    typeFilter.appendChild(option);
+                });
+
+                // 同時套用「類型下拉」與「關鍵字」
+                function applyFilters() {
+                    const selectedType = typeFilter.value;
+                    const keywords = searchInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                    let visible = 0;
+
+                    rows.forEach(({ row, text, type }) => {
+                        // 關鍵字剛好是記錄類型 (a、mx…) 時只比對類型欄，避免 "a" 比中所有記錄
+                        const match = (!selectedType || type === selectedType)
+                            && keywords.every(kw => kw === type || (!isTypeName(kw) && text.includes(kw)));
+                        row.classList.toggle('d-none', !match);
+                        if (match) visible++;
+                    });
+
+                    const filtering = selectedType || keywords.length > 0;
+                    searchCount.textContent = filtering ? `符合 ${visible} / ${rows.length} 筆` : '';
+                    emptyRow.classList.toggle('d-none', visible !== 0 || rows.length === 0);
+                }
+
+                searchInput.addEventListener('input', applyFilters);
+                typeFilter.addEventListener('change', applyFilters);
+
+                function isTypeName(kw) {
+                    return rows.some(r => r.type === kw);
+                }
+            });
+
             document.addEventListener('DOMContentLoaded', function () {
                 const testModalEl = document.getElementById('testResultModal');
                 const testModal = new bootstrap.Modal(testModalEl);

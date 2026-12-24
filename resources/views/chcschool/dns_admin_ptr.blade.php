@@ -25,6 +25,9 @@
                     </div>
                 </div>
 
+                <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
+                @include('chcschool.dns_admin_zone_nav', ['currentZone' => $ptrZoneDomain])
+
                 <!-- 2. 原本的 PTR Zone 資訊與動作按鈕區 -->
                 <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
                     <div class="d-flex align-items-center gap-3">
