@@ -85,6 +85,9 @@ class FastExcel
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
+        // 工作表名稱與字級沿用舊版輸出
+        $sheet->setTitle('Sheet1');
+        $spreadsheet->getDefaultStyle()->getFont()->setSize(12);
 
         $rows = collect($this->data)->map(function ($row) {
             return collect($row)->all();

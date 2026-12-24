@@ -46,6 +46,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app'),
+            // 新版預設建立 0700 的資料夾；維持舊版的 0755 / 0644，其他帳號 (備份、維護) 才讀得到
+            'visibility' => 'public',
         ],
 
         'public' => [
