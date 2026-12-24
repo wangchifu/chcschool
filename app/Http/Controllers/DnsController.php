@@ -219,15 +219,13 @@ class DnsController extends Controller
             return redirect()->back()->withInput()->with('error', '新增失敗：' . $conflict);
         }
 
-        $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
-
         try {
             $updater = new Net_DNS2_Updater($this->zoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
 
-            $rr = Net_DNS2_RR::fromString($rrString);
+            $rr = \App\Support\DnsRecordRules::buildRecord($fqdn, $ttlSeconds, $type, $value, $checked['text']);
             $updater->add($rr);
             $updater->update();
 
@@ -313,11 +311,14 @@ class DnsController extends Controller
                 $rrString .= " {$value}";
             }
 
-            $rr = Net_DNS2_RR::fromString($rrString);
-            // TXT 的顯示值不含字串邊界，改用 DNS 上的原始記錄來刪，否則含空白的值會刪不到
-            if ($type === 'TXT' && !empty($value)) {
-                $rr = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value) ?: $rr;
-            }
+            // TXT 的顯示值不含字串邊界：先向 DNS 查出原始字串再刪，否則含空白的值會刪不到。
+            // 查不到時退回原本的做法 (直接用顯示值組 RR)。
+            $txtStrings = ($type === 'TXT' && !empty($value))
+                ? \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value)
+                : null;
+            $rr = $txtStrings !== null
+                ? \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'TXT', '', $txtStrings)
+                : Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
 
@@ -493,6 +494,11 @@ class DnsController extends Controller
             }
             $ptrZoneDomain = sprintf('%s.%s.%s.in-addr.arpa', $ipParts[2], $ipParts[1], $ipParts[0]);
             $baseSubnet = $networkSubnet;
+        }
+
+        // 只能看自己學校的反解 Zone (正解的 index() 原本就有同樣的檢查)
+        if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv4_ptr')) {
+            return $denied;
         }
 
         // 3. 取得持久化快取中 3 小時內新增的紀錄清單
@@ -794,6 +800,11 @@ class DnsController extends Controller
         
         // 💡 修正 1： Zone 域名統一強制轉為「小寫」
         $ptrZoneDomain = $networkSubnet ? strtolower(rtrim($networkSubnet, '.')) : '';
+
+        // 只能看自己學校的反解 Zone；學校沒有 IPv6 反解 Zone 時維持原本的空白頁
+        if ($ptrZoneDomain !== '' && ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv6_ptr'))) {
+            return $denied;
+        }
 
         if (!empty($ptrZoneDomain)) {
             $recentAdded = Cache::get('recent_ptr6_records', []);

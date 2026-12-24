@@ -866,15 +866,13 @@ class ChcSchoolController extends Controller
             return redirect()->back()->withInput()->with('error', '新增失敗：' . $conflict);
         }
 
-        $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
-
         try {
             $updater = new Net_DNS2_Updater($this->zoneDomain, [
                 'nameservers' => [$this->dnsServer],
                 'timeout'     => 5,
             ]);
 
-            $rr = Net_DNS2_RR::fromString($rrString);
+            $rr = \App\Support\DnsRecordRules::buildRecord($fqdn, $ttlSeconds, $type, $value, $checked['text']);
             $updater->add($rr);
             $updater->update();
 
@@ -895,8 +893,8 @@ class ChcSchoolController extends Controller
             // 💡 3. 重新寫回 Cache (保存 3 小時)
             Cache::put('recent_dns_records', $recentAdded, 10800);     
                         
-            // 寫入 MySQL 資料庫
-            if (!empty($note)) {
+            // 寫入 MySQL 資料庫 (備註資料庫連不上時略過，不要讓已經寫入 DNS 的新增變成錯誤頁)
+            if (!empty($note) && $this->pdo) {
                 $sql = "INSERT INTO forward (name, type, value, zone, note) 
                         VALUES (:name, :type, :value, :zone, :note)";
                 
@@ -957,11 +955,14 @@ class ChcSchoolController extends Controller
                 $rrString .= " {$value}";
             }
 
-            $rr = Net_DNS2_RR::fromString($rrString);
-            // TXT 的顯示值不含字串邊界，改用 DNS 上的原始記錄來刪，否則含空白的值會刪不到
-            if ($type === 'TXT' && !empty($value)) {
-                $rr = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value) ?: $rr;
-            }
+            // TXT 的顯示值不含字串邊界：先向 DNS 查出原始字串再刪，否則含空白的值會刪不到。
+            // 查不到時退回原本的做法 (直接用顯示值組 RR)。
+            $txtStrings = ($type === 'TXT' && !empty($value))
+                ? \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value)
+                : null;
+            $rr = $txtStrings !== null
+                ? \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'TXT', '', $txtStrings)
+                : Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
 

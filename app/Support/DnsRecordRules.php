@@ -24,7 +24,9 @@ class DnsRecordRules
      * @param  string $value 使用者輸入的記錄值
      * @param  string $zone  Zone 名稱
      * @return array  ['error' => string|null, 'name' => 相對名稱或 '@',
-     *                'value' => 組 RR 字串用的值, 'store' => 寫入備註資料表用的值 (與列表顯示一致)]
+     *                'value' => 組 RR 字串用的值, 'store' => 寫入備註資料表用的值 (與列表顯示一致),
+     *                'text' => TXT 的字串陣列 (其他類型為 null)。TXT 請用 buildRecord() 建立 RR，
+     *                不要把 value 交給 Net_DNS2 解析：它遇到引號內的空白、反斜線會遺失內容]
      */
     public static function check($type, $name, $value, $zone)
     {
@@ -33,6 +35,7 @@ class DnsRecordRules
         $name  = trim((string) $name);
         $value = trim((string) $value);
         $store = null;
+        $text  = null;
 
         // 控制字元 (含換行、Tab) 在任何欄位都不合法
         if (preg_match('/[\x00-\x1F\x7F]/', $name . $value)) {
@@ -95,6 +98,7 @@ class DnsRecordRules
                     return self::fail('MX 的值格式為「優先權 郵件主機」，例如 10 mail.example.com.。');
                 }
                 $preference = $m[1] === '' ? 20 : (int) $m[1]; // 沒填優先權時沿用原本的預設值 20
+                // 目標 "." (null MX) 不放行：Net_DNS2 編不出正確的封包，DNS 伺服器會回報無法解讀
                 $target = self::fqdn($m[2]);
                 if ($preference > 65535 || $target === null) {
                     return self::fail('MX 的優先權需為 0–65535，郵件主機必須是完整域名，例如 10 mail.example.com.。');
@@ -106,7 +110,7 @@ class DnsRecordRules
                 if (!preg_match('/^(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s+(\S+)$/', $value, $m)) {
                     return self::fail('SRV 的值格式為「優先權 權重 連接埠 目標主機」，例如 0 5 5060 sip.example.com.。');
                 }
-                $target = $m[4] === '.' ? '.' : self::fqdn($m[4]);
+                $target = self::fqdn($m[4]); // 目標 "." 同樣編不出正確的封包，不放行
                 if ($m[1] > 65535 || $m[2] > 65535 || $m[3] > 65535 || $target === null) {
                     return self::fail('SRV 的三個數字需為 0–65535，目標主機必須是完整域名。');
                 }
@@ -121,36 +125,38 @@ class DnsRecordRules
                 break;
 
             case 'TXT':
-                if (strlen($value) > 2048) {
-                    return self::fail('TXT 記錄的值過長 (上限 2048 字元)。');
+                if (strlen($value) > 4096) {
+                    return self::fail('TXT 記錄的值過長 (上限 4096 字元)。');
                 }
-                // 沒加引號時整段視為一個字串。Net_DNS2 遇到未加引號的空白會拆成多個字串，
-                // 對方讀取時是直接相接、不含空白，"v=spf1 include:x ~all" 就會壞掉。
                 if (strpos($value, '"') === false) {
+                    // 沒加引號：整段 (含空白) 視為同一個字串
                     $strings = [$value];
-                } elseif (preg_match('/^(?:"[^"]*"\s*)+$/', $value)) {
-                    preg_match_all('/"([^"]*)"/', $value, $m);
-                    $strings = $m[1];
+                } elseif (preg_match('/^(?:"(?:[^"\\\\]|\\\\.)*"\s*)+$/', $value)) {
+                    // 有加引號：每一對引號是一個字串，引號內可用 \" 表示引號本身
+                    preg_match_all('/"((?:[^"\\\\]|\\\\.)*)"/', $value, $m);
+                    $strings = array_map(function ($string) {
+                        return preg_replace('/\\\\(.)/', '$1', $string);
+                    }, $m[1]);
                 } else {
                     return self::fail('TXT 記錄的雙引號必須成對，且引號外不可有其他文字。');
                 }
 
                 // 單一字串上限 255 bytes，過長 (例如 2048 位元 DKIM) 自動切段
-                $chunks = [];
+                $text = [];
                 foreach ($strings as $string) {
                     foreach ($string === '' ? [''] : str_split($string, 255) as $chunk) {
-                        $chunks[] = $chunk;
+                        $text[] = $chunk;
                     }
                 }
-                $value = '"' . implode('" "', $chunks) . '"';
-                $store = implode(' ', $chunks); // 與記錄列表顯示的寫法一致，備註才對得上
+                $store = implode(' ', $text); // 與記錄列表顯示的寫法一致，備註才對得上
+                $value = $store;
                 break;
 
             default:
                 return self::fail('不支援的記錄類型。');
         }
 
-        return ['error' => null, 'name' => $name, 'value' => $value, 'store' => $store === null ? $value : $store];
+        return ['error' => null, 'name' => $name, 'value' => $value, 'store' => $store === null ? $value : $store, 'text' => $text];
     }
 
     /**
@@ -188,8 +194,10 @@ class DnsRecordRules
         $existing = array_keys($existing);
 
         if ($type === 'CNAME') {
-            if ($existing) {
-                return "{$fqdn} 已經有 " . implode('、', $existing) . ' 記錄，不能再新增 CNAME（請先刪除原有記錄）。';
+            // 同名只有 CNAME 時放行：DNS 伺服器會用新的指向取代舊的，等於修改 CNAME
+            $others = array_values(array_diff($existing, ['CNAME']));
+            if ($others) {
+                return "{$fqdn} 已經有 " . implode('、', $others) . ' 記錄，不能再新增 CNAME（請先刪除原有記錄）。';
             }
         } elseif (in_array('CNAME', $existing, true)) {
             return "{$fqdn} 已經是 CNAME，不能再新增 {$type} 記錄（請先刪除該 CNAME）。";
@@ -199,13 +207,40 @@ class DnsRecordRules
     }
 
     /**
-     * 找出 DNS 上與「列表顯示值」相符的那一筆 TXT 記錄。
+     * 建立要送給 DNS 伺服器的 RR 物件。
+     *
+     * TXT 不把內容交給 Net_DNS2 的字串解析，而是先用佔位字串建立，再直接指定字串陣列，
+     * 內容才不會因為引號內的空白、反斜線而遺失。
+     *
+     * @param  string     $fqdn 完整名稱 (結尾有無點皆可)
+     * @param  int        $ttl  TTL 秒數
+     * @param  string     $type 記錄類型
+     * @param  string     $value 記錄值 (TXT 以外的類型使用)
+     * @param  array|null $text  TXT 的字串陣列
+     * @return \Net_DNS2_RR
+     */
+    public static function buildRecord($fqdn, $ttl, $type, $value, $text = null)
+    {
+        $fqdn = rtrim($fqdn, '.') . '.';
+
+        if (strtoupper($type) === 'TXT' && is_array($text)) {
+            $rr = \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN TXT \"x\"");
+            $rr->text = array_values($text);
+
+            return $rr;
+        }
+
+        return \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN {$type} {$value}");
+    }
+
+    /**
+     * 找出 DNS 上與「列表顯示值」相符的那一筆 TXT 記錄，回傳它的字串陣列。
      *
      * 列表把 TXT 的多個字串用空白接起來顯示，字串邊界已經遺失；
      * 刪除時若直接拿顯示值組 RR，含空白的值會被拆成多個字串而對不上，DNS 會回報成功但實際沒刪。
-     * 所以刪除 TXT 前先查出原始記錄，用它來刪。
+     * 所以刪除 TXT 前先查出原始記錄的字串，再用 buildRecord() 建立要刪除的 RR。
      *
-     * @return \Net_DNS2_RR|null 找不到或查詢失敗時回傳 null
+     * @return array|null 找不到或查詢失敗時回傳 null
      */
     public static function findTxt($dnsServer, $fqdn, $displayValue)
     {
@@ -223,7 +258,7 @@ class DnsRecordRules
             if ($rr->type === 'TXT'
                 && strcasecmp(rtrim($rr->name, '.'), $fqdn) === 0
                 && trim(implode(' ', $rr->text)) === $wanted) {
-                return $rr;
+                return $rr->text;
             }
         }
 
@@ -291,6 +326,6 @@ class DnsRecordRules
 
     private static function fail($message)
     {
-        return ['error' => $message, 'name' => null, 'value' => null, 'store' => null];
+        return ['error' => $message, 'name' => null, 'value' => null, 'store' => null, 'text' => null];
     }
 }
