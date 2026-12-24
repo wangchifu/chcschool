@@ -1,29 +1,23 @@
-@include('chcschool.header')        
+@include('chcschool.header')
+@include('chcschool.dns_admin_style')        
     <!-- 主要功能按鈕區域 -->
-    <main class="container my-5">
+    <main class="container my-4 dns-admin">
         <div class="container mb-5">
-            <!-- 訊息通知 -->
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
+            {{-- 操作結果 (成功 / 失敗) 以右上角浮動訊息顯示 --}}
+            @include('chcschool.dns_admin_flash')
 
-            @if(session('error') || $error)
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    {{ session('error') ?? $error }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            {{-- 頁面本身的狀態 (例如抓不到 Zone 記錄) 留在原位，不會自動消失 --}}
+            @if($error)
+                <div class="alert alert-danger" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ $error }}
                 </div>
             @endif
 
             <div class="card shadow-sm">
                 <!-- 1. 新增：學校名稱主標題區 -->
-                <div class="card-header bg-primary text-white py-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-building fs-3"></i>
-                        <h2 class="h3 m-0 fw-bold">{{ $schoolName }}</h2>
-                    </div>
+                <div class="dns-zone-title d-flex align-items-center gap-2">
+                    <i class="bi bi-building fs-4"></i>
+                    <h2>{{ $schoolName }}</h2>
                 </div>
 
                 <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
@@ -35,10 +29,10 @@
                         <span class="text-secondary font-weight-bold">
                             IPv6 PTR Zone: <code class="fs-6 text-dark">{{ $ptrZoneDomain }}</code>
                         </span>
-                        <span class="badge bg-outline-secondary text-dark border">
+                        <span class="badge bg-light text-secondary border fw-normal">
                             Server: {{ $dnsServer }}
                         </span>
-                        <span class="badge bg-secondary">共 {{ count($records) }} 筆紀錄</span>
+                        <span class="badge bg-light text-secondary border fw-normal">共 {{ count($records) }} 筆紀錄</span>
                     </div>
 
                     <!-- 頂部按鈕動作區 -->
@@ -53,20 +47,21 @@
                     </div>    
                 </div>            
                 <div class="card-body p-0">
+                    @include('chcschool.dns_admin_table_tools', ['placeholder' => '搜尋主機前綴、指向域名或備註（可用空白分隔多個關鍵字）'])
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0">
-                            <thead class="table-dark">
+                            <thead class="dns-thead">
                                 <tr>
                                     <th class="ps-3">主機前綴 (Host Nibbles)</th>
                                     <th style="width: 100px;">類型</th>
                                     <th style="width: 90px;">TTL</th>
                                     <th>指向域名 (PTR Domain Name)</th>
-                                    <th class="text-center" style="width: 130px; min-width: 130px;">操作</th>
+                                    <th class="text-center" style="width: 150px; min-width: 150px;">操作</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse($records as $record)
-                                    <tr class="{{ !empty($record['created_at']) ? 'table-success' : '' }}">
+                                    <tr class="record-row {{ !empty($record['created_at']) ? 'table-success' : '' }}">
                                         <td class="ps-3">
                                             <code>{{ $record['host_part'] }}</code>
                                             @if(!empty($record['created_at']))
@@ -74,9 +69,9 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <span class="badge bg-warning text-dark">PTR6</span>
+                                            <span class="dns-tag dns-tag-ptr6">PTR6</span>
                                         </td>
-                                        <td>{{ $record['ttl'] }}s</td>
+                                        <td class="dns-ttl" data-sort="{{ $record['ttl'] }}" title="{{ $record['ttl'] }} 秒">{{ \App\Support\DnsRecordRules::ttlLabel($record['ttl']) }}</td>
                                         <td style="word-break: break-all;">
                                             <code>{{ $record['domain'] }}</code>
                                             <!-- 漂亮的備註樣式（有值才顯示） -->
@@ -91,7 +86,7 @@
                                             <div class="d-flex justify-content-center gap-1">
                                                 <!-- 測試按鈕 -->
                                                 <button type="button" 
-                                                        class="btn btn-outline-info btn-sm btn-test-dns"
+                                                        class="btn btn-outline-secondary btn-sm text-nowrap btn-test-dns"
                                                         data-name="{{ $record['raw_fqdn'] }}"
                                                         data-type="PTR6">
                                                     測試
@@ -104,7 +99,7 @@
                                                     <input type="hidden" name="network_subnet" value="{{ $networkSubnet }}">
                                                     <input type="hidden" name="raw_fqdn" value="{{ $record['raw_fqdn'] }}">
                                                     <input type="hidden" name="domain" value="{{ $record['domain'] }}">
-                                                    <button type="submit" class="btn btn-danger btn-sm text-nowrap">刪除</button>
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">刪除</button>
                                                 </form>
                                             </div>
                                         </td>                               

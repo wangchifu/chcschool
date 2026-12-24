@@ -1,0 +1,181 @@
+{{--
+    記錄表格工具列：關鍵字搜尋、類型下拉 (選用)、點欄位標題排序。
+    放在記錄表格的 .table-responsive 正上方；表格的資料列需加上 class="record-row"。
+    參數：$placeholder 搜尋框提示文字；$withType 是否顯示類型下拉 (預設 false)
+--}}
+<div class="dns-table-tools p-2 border-bottom bg-white">
+    <div class="input-group input-group-sm">
+        @if($withType ?? false)
+            {{-- 選項由下方 JS 依此 Zone 實際有的類型產生 --}}
+            <select class="form-select dns-type-filter" style="max-width: 170px;" aria-label="依類型篩選">
+                <option value="">全部類型</option>
+            </select>
+        @endif
+        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+        <input type="search" class="form-control dns-record-search" autocomplete="off"
+               placeholder="{{ $placeholder ?? '搜尋記錄（可用空白分隔多個關鍵字）' }}" aria-label="搜尋記錄">
+        <span class="input-group-text bg-white text-muted dns-record-count"></span>
+    </div>
+</div>
+
+<style>
+    th.dns-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    th.dns-sortable:hover { text-decoration: underline; }
+    th.dns-sortable .dns-sort-icon { opacity: .45; margin-left: .25rem; font-size: .8em; }
+    th.dns-sortable[aria-sort] .dns-sort-icon { opacity: 1; }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const tools = document.querySelector('.dns-table-tools');
+        const table = tools.parentElement.querySelector('table');
+        const tbody = table.tBodies[0];
+        const searchInput = tools.querySelector('.dns-record-search');
+        const searchCount = tools.querySelector('.dns-record-count');
+        const typeFilter  = tools.querySelector('.dns-type-filter');
+        const headers     = [...table.tHead.rows[0].cells];
+        const dataColumns = headers.length - 1; // 最後一欄是「操作」，不搜尋也不排序
+        const typeColumn  = headers.findIndex(th => th.textContent.includes('類型'));
+
+        const cellText = td => td.textContent.replace(/\s+/g, ' ').trim();
+        // 欄位名稱去掉括號內的英文，例如「域名 (Name)」->「域名」，手機卡片版面顯示在每格左側
+        const labels = headers.map(th => cellText(th).replace(/\s*\(.*\)\s*/, ''));
+
+        const rows = [...tbody.querySelectorAll('tr.record-row')].map(row => {
+            const dataCells = [...row.cells].slice(0, dataColumns);
+            dataCells.forEach((td, i) => { td.dataset.label = labels[i]; });
+            const cells = dataCells.map(cellText);
+            return {
+                row,
+                cells,
+                // 排序用的值：有 data-sort (例如 TTL 秒數) 就用它，否則用顯示文字
+                sortKeys: dataCells.map((td, i) => td.dataset.sort || cells[i]),
+                // 搜尋同時比對顯示文字與 data-sort，輸入 86400 或「1 天」都找得到
+                text: dataCells.map((td, i) => `${cells[i]} ${td.dataset.sort || ''}`).join(' ').toLowerCase(),
+                type: typeColumn >= 0 ? cells[typeColumn].toLowerCase() : '',
+            };
+        });
+
+        // ---- 記錄值：過長的收成一行 (點一下展開)，並加上複製按鈕 ----
+        const valueColumn = dataColumns - 1;
+        rows.forEach(({ row }) => {
+            const cell = row.cells[valueColumn];
+            const code = cell.querySelector('code');
+            if (!code) return;
+            cell.classList.add('dns-value-cell');
+            const value = code.textContent.trim();
+
+            if (value.length > 70) {
+                code.classList.add('dns-value-clip');
+                code.title = '點一下展開 / 收合';
+                code.tabIndex = 0;
+                const toggle = () => code.classList.toggle('dns-value-open');
+                code.addEventListener('click', toggle);
+                code.addEventListener('keydown', e => { if (e.key === 'Enter') toggle(); });
+            }
+
+            const copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'dns-copy btn btn-link btn-sm p-0 ms-1';
+            copy.title = '複製';
+            copy.setAttribute('aria-label', '複製記錄值');
+            copy.innerHTML = '<i class="bi bi-clipboard"></i>';
+            copy.addEventListener('click', () => {
+                copyText(value).then(() => {
+                    copy.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+                    setTimeout(() => { copy.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1200);
+                });
+            });
+            code.after(copy);
+        });
+
+        function copyText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                return navigator.clipboard.writeText(text);
+            }
+            // 非 HTTPS 環境的後備做法
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            document.execCommand('copy');
+            area.remove();
+            return Promise.resolve();
+        }
+
+        // 搜尋無結果時顯示的列
+        const emptyRow = tbody.insertRow();
+        emptyRow.className = 'd-none';
+        const emptyCell = emptyRow.insertCell();
+        emptyCell.colSpan = headers.length;
+        emptyCell.className = 'text-center py-4 text-muted';
+        emptyCell.textContent = '找不到符合搜尋條件的記錄。';
+
+        // ---- 類型下拉：依實際出現的類型建立選項 (附筆數) ----
+        const typeNames = new Set(rows.map(r => r.type));
+        if (typeFilter) {
+            const counts = {};
+            rows.forEach(r => { counts[r.type] = (counts[r.type] || 0) + 1; });
+            Object.keys(counts).sort().forEach(type => {
+                const option = document.createElement('option');
+                option.value = type;
+                option.textContent = `${type.toUpperCase()} (${counts[type]})`;
+                typeFilter.appendChild(option);
+            });
+            typeFilter.addEventListener('change', applyFilters);
+        }
+
+        // ---- 搜尋：同時套用類型下拉與關鍵字 ----
+        function applyFilters() {
+            const selectedType = typeFilter ? typeFilter.value : '';
+            const keywords = searchInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+            let visible = 0;
+
+            rows.forEach(({ row, text, type }) => {
+                // 關鍵字剛好是記錄類型 (a、mx…) 時只比對類型欄，避免 "a" 比中所有記錄
+                const match = (!selectedType || type === selectedType)
+                    && keywords.every(kw => kw === type || (!typeNames.has(kw) && text.includes(kw)));
+                row.classList.toggle('d-none', !match);
+                if (match) visible++;
+            });
+
+            searchCount.textContent = (selectedType || keywords.length > 0) ? `符合 ${visible} / ${rows.length} 筆` : '';
+            emptyRow.classList.toggle('d-none', visible !== 0 || rows.length === 0);
+        }
+        searchInput.addEventListener('input', applyFilters);
+
+        // ---- 排序：點欄位標題切換 升冪 / 降冪 ----
+        if (rows.length > 1) {
+            headers.slice(0, dataColumns).forEach((th, column) => {
+                th.classList.add('dns-sortable');
+                th.tabIndex = 0;
+                th.title = '點一下排序';
+                const icon = document.createElement('i');
+                icon.className = 'bi bi-arrow-down-up dns-sort-icon';
+                th.appendChild(icon);
+
+                const sort = () => {
+                    const descending = th.getAttribute('aria-sort') === 'ascending';
+                    headers.forEach(other => {
+                        other.removeAttribute('aria-sort');
+                        const otherIcon = other.querySelector('.dns-sort-icon');
+                        if (otherIcon) otherIcon.className = 'bi bi-arrow-down-up dns-sort-icon';
+                    });
+                    th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+                    icon.className = `bi ${descending ? 'bi-sort-down' : 'bi-sort-up'} dns-sort-icon`;
+
+                    // numeric: 數字段依數值比較，IP 與 TTL 才會排對 (9 在 10 前面)
+                    rows.sort((a, b) => a.sortKeys[column].localeCompare(b.sortKeys[column], 'en', { numeric: true, sensitivity: 'base' }));
+                    if (descending) rows.reverse();
+                    rows.forEach(r => tbody.insertBefore(r.row, emptyRow));
+                };
+                th.addEventListener('click', sort);
+                th.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sort(); }
+                });
+            });
+        }
+    });
+</script>

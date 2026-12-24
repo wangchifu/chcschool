@@ -1,24 +1,5 @@
 @include('chcschool.header')
-    <!-- 上方大橫幅 (Hero Banner) -->
-    <header class="hero-header text-center">
-        <div class="container">            
-            <h1 class="display-4 fw-bold mb-3">DNS管理</h1>
-            <p class="lead col-lg-8 mx-auto text-light opacity-75 mb-3">
-                所有學校 DNS 網域與反解網段管理列表
-            </p>
-            
-            <!-- Hero Banner 內的動作按鈕區 -->
-            <div class="d-flex justify-content-center align-items-center gap-2">
-                <button type="button" class="btn btn-warning rounded-pill px-3 py-1 btn-sm fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#dnsAdminModal">
-                    <i class="bi bi-gear-fill me-1"></i>DNS 管理員名單
-                </button>
-            </div>
-        </div>
-    </header>
-
-    <!-- 主要功能按鈕區域 -->
-    <main class="container my-5" style="margin-top: -30px !important;">
-        
+@include('chcschool.dns_admin_style')
         @php
             // 計算各種類型的總筆數與縣網中心 (079998) 筆數
             $totalIpv4    = 0;
@@ -43,6 +24,24 @@
             $totalAll = $totalIpv4 + $totalIpv4Ptr + $totalIpv6Ptr;
         @endphp
 
+    <!-- 頁首：標題、統計與管理員名單 -->
+    <header class="dns-hero">
+        <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <h1 class="h3 fw-bold mb-1">DNS 管理</h1>
+                <p class="mb-0 small opacity-75">{{ count($dns_data) }} 間學校．{{ $totalAll }} 個 Zone</p>
+            </div>
+            <button type="button" class="btn btn-light btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#dnsAdminModal">
+                <i class="bi bi-people-fill me-1"></i>DNS 管理員名單
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要功能按鈕區域 -->
+    <main class="container my-4 dns-admin">
+        @include('chcschool.dns_admin_flash')
+        
+
         <!-- 分類切換按鈕區 -->
         <div class="card shadow-sm mb-4">
             <div class="card-body p-2 bg-light rounded">
@@ -61,82 +60,68 @@
                 </div>
                 <div class="d-flex justify-content-center flex-wrap gap-2" id="dns-filter-buttons">
                     <button type="button" class="btn btn-dark active rounded-pill px-4" data-filter="all">
-                        🌐 全部 <span class="badge bg-white text-dark ms-1">{{ $totalAll }}</span>
+                        <i class="bi bi-grid-3x3-gap me-1"></i>全部 <span class="badge bg-white text-dark ms-1">{{ $totalAll }}</span>
                     </button>
                     <!-- 💡 新增：縣網中心按鈕 (放全部後面) -->
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-filter="chcnet">
-                        🏛️ 縣網中心 <span class="badge bg-secondary ms-1">{{ $totalChcnet }}</span>
+                        <i class="bi bi-bank me-1"></i>縣網中心 <span class="badge bg-secondary ms-1">{{ $totalChcnet }}</span>
                     </button>
                     <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-filter="ipv4">
-                        🌐 正解網域 <span class="badge bg-primary ms-1">{{ $totalIpv4 }}</span>
+                        <i class="bi bi-globe2 me-1"></i>正解網域 <span class="badge bg-primary ms-1">{{ $totalIpv4 }}</span>
                     </button>
                     <button type="button" class="btn btn-outline-success rounded-pill px-4" data-filter="ipv4_ptr">
-                        🔄 IPv4 反解 <span class="badge bg-success ms-1">{{ $totalIpv4Ptr }}</span>
+                        <i class="bi bi-arrow-left-right me-1"></i>IPv4 反解 <span class="badge bg-success ms-1">{{ $totalIpv4Ptr }}</span>
                     </button>
                     <button type="button" class="btn btn-outline-info rounded-pill px-4" data-filter="ipv6_ptr">
-                        ⚡ IPv6 反解 <span class="badge bg-info ms-1">{{ $totalIpv6Ptr }}</span>
+                        <i class="bi bi-arrow-left-right me-1"></i>IPv6 反解 <span class="badge bg-info ms-1">{{ $totalIpv6Ptr }}</span>
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- DNS 資料列表區 (一列兩筆) -->
+        <!-- DNS 資料列表區 (一校一張卡) -->
         <div id="dns-card-container">
             <div class="row g-3">
+                @php
+                    $zoneTypes = [
+                        'ipv4'     => ['label' => '正解',      'color' => 'primary', 'route' => 'dns_admin.forward', 'param' => 'my_zoneDomain'],
+                        'ipv4_ptr' => ['label' => 'IPv4 反解', 'color' => 'success', 'route' => 'dns_admin.ptr',     'param' => 'networkSubnet'],
+                        'ipv6_ptr' => ['label' => 'IPv6 反解', 'color' => 'info',    'route' => 'dns_admin.ptr6',    'param' => 'networkSubnet'],
+                    ];
+                @endphp
+
+                {{-- 一校一張卡，卡片內列出該校的正解 / IPv4 反解 / IPv6 反解 Zone --}}
                 @forelse($dns_data as $school)
-                    
-                    {{-- 1. 正解 Zone (ipv4) --}}
-                    @foreach($school['ipv4'] ?? [] as $domain)
-                        <div class="col-md-6 dns-card-item" data-type="ipv4" data-code="{{ $school['code'] }}">
-                            <a href="{{ route('dns_admin.forward', ['my_zoneDomain' => $domain]) }}" class="card shadow-sm h-100 text-decoration-none dns-clickable-card border-primary-hover">
-                                <div class="card-body d-flex justify-content-between align-items-center py-3">
-                                    <div class="text-truncate">
-                                        <span class="badge bg-primary me-2">正解 Zone</span>
-                                        <strong class="fs-6 text-dark" title="{{ $domain }}">{{ $domain }}</strong>
-                                        <div class="small text-muted mt-1">{{ $school['name'] }} ({{ $school['code'] }})</div>
-                                    </div>
-                                    <i class="bi bi-chevron-right text-primary fs-5 ms-2"></i>
-                                </div>
-                            </a>
+                    <div class="col-md-6 col-xl-4 dns-school-card">
+                        <div class="card shadow-sm h-100">
+                            <div class="card-header d-flex justify-content-between align-items-center py-2">
+                                <strong class="text-truncate" title="{{ $school['name'] }}">
+                                    <i class="bi bi-building me-1 text-secondary"></i>{{ $school['name'] }}
+                                </strong>
+                                <span class="badge bg-light text-secondary border font-monospace ms-2">{{ $school['code'] }}</span>
+                            </div>
+                            <div class="card-body d-grid gap-2 p-2 align-content-start">
+                                @foreach($zoneTypes as $type => $meta)
+                                    @foreach($school[$type] ?? [] as $zone)
+                                        <a href="{{ route($meta['route'], [$meta['param'] => $zone]) }}"
+                                           class="dns-zone-item"
+                                           data-type="{{ $type }}" data-code="{{ $school['code'] }}"
+                                           data-school="{{ $school['name'] }} ({{ $school['code'] }})"
+                                           title="{{ $meta['label'] }}：{{ $zone }}">
+                                            <span class="dns-tag dns-tag-{{ $type }}">{{ $meta['label'] }}</span>
+                                            <span class="dns-zone-name font-monospace text-truncate">{{ $zone }}</span>
+                                            <i class="bi bi-chevron-right ms-auto"></i>
+                                        </a>
+                                    @endforeach
+                                @endforeach
+                            </div>
                         </div>
-                    @endforeach
-
-                    {{-- 2. IPv4 反解 Zone (ipv4_ptr) --}}
-                    @foreach($school['ipv4_ptr'] ?? [] as $ptrZone)
-                        <div class="col-md-6 dns-card-item" data-type="ipv4_ptr" data-code="{{ $school['code'] }}">
-                            <a href="{{ route('dns_admin.ptr', ['networkSubnet' => $ptrZone]) }}" class="card shadow-sm h-100 text-decoration-none dns-clickable-card border-success-hover">
-                                <div class="card-body d-flex justify-content-between align-items-center py-3">
-                                    <div class="text-truncate">
-                                        <span class="badge bg-success me-2">IPv4 反解</span>
-                                        <strong class="fs-6 text-dark" title="{{ $ptrZone }}">{{ $ptrZone }}</strong>
-                                        <div class="small text-muted mt-1">{{ $school['name'] }} ({{ $school['code'] }})</div>
-                                    </div>
-                                    <i class="bi bi-chevron-right text-success fs-5 ms-2"></i>
-                                </div>
-                            </a>
-                        </div>
-                    @endforeach
-
-                    {{-- 3. IPv6 反解 Zone (ipv6_ptr) --}}
-                    @foreach($school['ipv6_ptr'] ?? [] as $ptr6Zone)
-                        <div class="col-md-6 dns-card-item" data-type="ipv6_ptr" data-code="{{ $school['code'] }}">
-                            <a href="{{ route('dns_admin.ptr6', ['networkSubnet' => $ptr6Zone]) }}" class="card shadow-sm h-100 text-decoration-none dns-clickable-card border-info-hover">
-                                <div class="card-body d-flex justify-content-between align-items-center py-3">
-                                    <div class="text-truncate">
-                                        <span class="badge bg-info me-2">IPv6 反解</span>
-                                        <strong class="fs-6 text-dark" title="{{ $ptr6Zone }}">{{ $ptr6Zone }}</strong>
-                                        <div class="small text-muted mt-1">{{ $school['name'] }} ({{ $school['code'] }})</div>
-                                    </div>
-                                    <i class="bi bi-chevron-right text-info fs-5 ms-2"></i>
-                                </div>
-                            </a>
-                        </div>
-                    @endforeach
+                    </div>
 
                 @empty
                     <div class="col-12">
                         <div class="alert alert-warning text-center py-4 shadow-sm">
-                            ⚠️ 目前未找到任何 DNS 設定資料，請確認 <code>privacy/dns_data.csv</code> 檔案內容。
+                            目前未找到任何 DNS 設定資料，請確認 <code>privacy/dns_data.csv</code> 檔案內容。
                         </div>
                     </div>
                 @endforelse
@@ -144,7 +129,7 @@
 
             <!-- 無搜尋結果提示 -->
             <div id="no-dns-data" class="alert alert-secondary text-center py-4 shadow-sm mt-3 d-none">
-                📭 該分類下目前沒有任何資料。
+                該分類下目前沒有任何資料。
             </div>
         </div>
 
@@ -236,31 +221,11 @@
         </div>
     </div>
 
-    <!-- 自訂 Hover 效果與 JS 邏輯 -->
-    <style>
-        .dns-clickable-card {
-            transition: all 0.2s ease-in-out;
-            cursor: pointer;
-        }
-        .dns-clickable-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 .5rem 1rem rgba(0,0,0,.15) !important;
-        }
-        .border-primary-hover:hover {
-            border-color: #0d6efd !important;
-        }
-        .border-success-hover:hover {
-            border-color: #198754 !important;
-        }
-        .border-info-hover:hover {
-            border-color: #0dcaf0 !important;
-        }
-    </style>
-
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const filterButtons = document.querySelectorAll('#dns-filter-buttons button');
-            const dnsItems = document.querySelectorAll('.dns-card-item');
+            const dnsItems = document.querySelectorAll('.dns-zone-item');
+            const schoolCards = document.querySelectorAll('.dns-school-card');
             const noDataAlert = document.getElementById('no-dns-data');
             const searchInput = document.getElementById('dns-search-input');
             const searchCount = document.getElementById('dns-search-count');
@@ -288,22 +253,22 @@
                 }
 
                 matched.slice(0, MAX_RESULTS).forEach(item => {
-                    const badge = item.querySelector('.badge');
+                    const badge = item.querySelector('.dns-tag');
                     const link = document.createElement('a');
-                    link.href = item.querySelector('a').href;
+                    link.href = item.href;
                     link.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
 
                     const tag = document.createElement('span');
-                    tag.className = badge.className.replace('me-2', '').trim();
+                    tag.className = badge.className;
                     tag.textContent = badge.textContent;
 
                     const zone = document.createElement('strong');
                     zone.className = 'text-truncate';
-                    zone.textContent = item.querySelector('strong').textContent;
+                    zone.textContent = item.querySelector('.dns-zone-name').textContent;
 
                     const school = document.createElement('span');
                     school.className = 'small text-muted ms-auto text-nowrap';
-                    school.textContent = item.querySelector('.small').textContent;
+                    school.textContent = item.dataset.school;
 
                     link.append(tag, zone, school);
                     searchResults.appendChild(link);
@@ -366,13 +331,13 @@
                 return groups.map(g => g.padStart(4, '0')).join('');
             }
 
-            // 預先建立每張卡片的搜尋資料 (Domain/網段 + 學校名稱 + 代碼)，轉小寫
+            // 預先建立每個 Zone 的搜尋資料 (Domain/網段 + 學校名稱 + 代碼)，轉小寫
             const searchData = new Map();
             dnsItems.forEach(item => {
                 const type = item.getAttribute('data-type');
-                const zone = item.querySelector('strong').textContent.trim();
+                const zone = item.querySelector('.dns-zone-name').textContent.trim();
                 searchData.set(item, {
-                    text: item.textContent.replace(/\s+/g, ' ').trim().toLowerCase(),
+                    text: (zone + ' ' + item.dataset.school).toLowerCase(),
                     ptr4: type === 'ipv4_ptr' ? parsePtr4(zone) : null,
                     ptr6: type === 'ipv6_ptr' ? parsePtr6(zone) : null,
                 });
@@ -428,8 +393,16 @@
                         isMatch = keywords.every(kw => matchKeyword(searchData.get(item), kw));
                     }
 
-                    item.style.display = isMatch ? 'block' : 'none';
+                    item.classList.toggle('d-none', !isMatch);
                     if (isMatch) { visibleCount++; matched.push(item); }
+                });
+
+                // 學校卡片內沒有任何符合的 Zone 就整張收起
+                let visibleSchools = 0;
+                schoolCards.forEach(card => {
+                    const hasVisible = card.querySelector('.dns-zone-item:not(.d-none)') !== null;
+                    card.classList.toggle('d-none', !hasVisible);
+                    if (hasVisible) visibleSchools++;
                 });
 
                 renderResults(matched, keywords.length > 0);
@@ -439,10 +412,10 @@
                     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ q: searchInput.value, filter: currentFilter }));
                 } catch (e) {}
 
-                searchCount.textContent = keywords.length > 0 ? `符合 ${visibleCount} 筆` : '';
+                searchCount.textContent = keywords.length > 0 ? `符合 ${visibleSchools} 校 / ${visibleCount} 個 Zone` : '';
                 noDataAlert.textContent = keywords.length > 0
-                    ? '📭 找不到符合搜尋條件的資料。'
-                    : '📭 該分類下目前沒有任何資料。';
+                    ? '找不到符合搜尋條件的資料。'
+                    : '該分類下目前沒有任何資料。';
                 noDataAlert.classList.toggle('d-none', visibleCount !== 0 || dnsItems.length === 0);
             }
 

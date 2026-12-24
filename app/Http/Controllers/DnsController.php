@@ -130,6 +130,13 @@ class DnsController extends Controller
                                 $value = $rr->rdata ?? '';
                             }
                             break;
+                        case 'SRV':
+                            // 原本落到 default 會顯示成二進位 rdata，畫面是亂碼，也無法用它刪除
+                            $value = "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim($rr->target, '.') . '.';
+                            break;
+                        case 'CAA':
+                            $value = "{$rr->flags} {$rr->tag} \"" . trim($rr->value, '"') . '"';
+                            break;
                         default:
                             $value = $rr->rdata ?? ($rr->address ?? '');
                             break;
@@ -179,13 +186,16 @@ class DnsController extends Controller
     {        
         $request->validate([
             'name'       => 'required|string',
-            'type'       => 'required|string|in:A,AAAA,CNAME,TXT,MX,SRV,CAA,NS',
+            'type'       => 'required|string|in:A,AAAA,CNAME,TXT,MX,SRV,CAA',
             'ttl_option' => 'required|string',
             'value'      => 'required|string',
             'note'       => 'nullable|string|max:255', // 可為空值，最多 255 字元
         ]);
 
         $this->zoneDomain = $request->input('zoneDomain');
+        if ($denied = $this->denyUnlessOwnsZone($this->zoneDomain, 'ipv4')) {
+            return $denied;
+        }
 
         $name      = trim($request->input('name'));
         $type      = strtoupper($request->input('type'));
@@ -195,25 +205,21 @@ class DnsController extends Controller
 
         $ttlSeconds = $this->convertTtlToSeconds($ttlOption);
 
-        // 左側域名處理 (FQDN)
-        if ($name === '@' || $name === $this->zoneDomain) {
-            $fqdn = $this->zoneDomain . '.';
-            $saveKey = '@';
-        } else {
-            $cleanInput = str_replace('.' . $this->zoneDomain, '', $name);
-            $fqdn = $cleanInput . '.' . $this->zoneDomain . '.';
-            $saveKey = $cleanInput;
+        // 送出前先檢查格式並正規化，不合法就直接回報，不送到 DNS 伺服器
+        $checked = \App\Support\DnsRecordRules::check($type, $name, $value, $this->zoneDomain);
+        if ($checked['error']) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：' . $checked['error']);
+        }
+        $value   = $checked['value'];
+        $saveKey = $checked['name']; // '@' 或不含 Zone 的相對名稱
+        $fqdn    = ($saveKey === '@' ? '' : $saveKey . '.') . $this->zoneDomain . '.';
+
+        // CNAME 不能和同名的其他記錄並存
+        if ($conflict = \App\Support\DnsRecordRules::cnameConflict($this->dnsServer, $this->zoneDomain, $fqdn, $type)) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：' . $conflict);
         }
 
-        // 組裝 RR 字串 (保留使用者輸入的原始 value，不強加或裁切點)
-        if ($type === 'MX') {
-            if (!preg_match('/^\d+\s+/', $value)) {
-                $value = "20 {$value}";
-            }
-            $rrString = "{$fqdn} {$ttlSeconds} IN MX {$value}";
-        } else {
-            $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
-        }
+        $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
 
         try {
             $updater = new Net_DNS2_Updater($this->zoneDomain, [
@@ -251,7 +257,7 @@ class DnsController extends Controller
                 $stmt->execute([
                     ':name'  => $saveKey,
                     ':type'  => $type,
-                    ':value' => $value,
+                    ':value' => $checked['store'],
                     ':zone'  => $this->zoneDomain,
                     ':note'  => $note,
                 ]);
@@ -276,6 +282,9 @@ class DnsController extends Controller
         ]);
 
         $this->zoneDomain = $request->input('zoneDomain');
+        if ($denied = $this->denyUnlessOwnsZone($this->zoneDomain, 'ipv4')) {
+            return $denied;
+        }
 
         $name  = trim($request->input('name'));
         $type  = strtoupper($request->input('type'));
@@ -305,6 +314,10 @@ class DnsController extends Controller
             }
 
             $rr = Net_DNS2_RR::fromString($rrString);
+            // TXT 的顯示值不含字串邊界，改用 DNS 上的原始記錄來刪，否則含空白的值會刪不到
+            if ($type === 'TXT' && !empty($value)) {
+                $rr = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value) ?: $rr;
+            }
             $updater->delete($rr);
             $updater->update();
 
@@ -469,7 +482,9 @@ class DnsController extends Controller
 
             // 從 Zone 名稱逆向推算基本 IP 前三碼 (例如 "64-26.93.23.163.in-addr.arpa" -> "163.23.93")
             $zoneParts = explode('.', $ptrZoneDomain); // ['64-26', '93', '23', '163', 'in-addr', 'arpa']
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
         } else {
             // 情況 B：傳入標準三碼網段，例如 "163.23.200"
             $ipParts = explode('.', $networkSubnet);
@@ -600,7 +615,9 @@ class DnsController extends Controller
 
             // 計算完整 IP (供頁面高亮辨識)
             $zoneParts = explode('.', $ptrZoneDomain);
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
             $fullIp = "{$baseSubnet}.{$ipLast}";
         } else {
             // 情況 B：例如 "163.23.200"
@@ -613,6 +630,10 @@ class DnsController extends Controller
             // PTR 左側 FQDN (例: "10.200.23.163.in-addr.arpa.")
             $ptrFqdn = "{$ipLast}.{$ptrZoneDomain}.";
             $fullIp = "{$networkSubnet}.{$ipLast}";
+        }
+
+        if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv4_ptr')) {
+            return $denied;
         }
 
         // 2. 指向域名處理 (末端補點)
@@ -694,7 +715,9 @@ class DnsController extends Controller
 
             // 計算完整 IP (供訊息顯示與資料庫比對)
             $zoneParts = explode('.', $ptrZoneDomain);
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
             $fullIp = "{$baseSubnet}.{$ipLast}";
         } else {
             // 情況 B：例如 "163.23.200"
@@ -707,6 +730,10 @@ class DnsController extends Controller
             // PTR 左側 FQDN (例: "10.200.23.163.in-addr.arpa.")
             $ptrFqdn = "{$ipLast}.{$ptrZoneDomain}.";
             $fullIp = "{$networkSubnet}.{$ipLast}";
+        }
+
+        if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv4_ptr')) {
+            return $denied;
         }
 
         try {
@@ -863,6 +890,9 @@ class DnsController extends Controller
 
         // 💡 修正 1： Zone 統一轉小寫，確保與比對、DNS 更新、MySQL 的格式一致
         $ptrZoneDomain = strtolower(rtrim($networkSubnet, '.'));
+        if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv6_ptr')) {
+            return $denied;
+        }
         $ttlSeconds    = $this->convertTtlToSeconds($ttlOption);
         $targetDomain  = rtrim($domain, '.') . '.';
 
@@ -948,6 +978,9 @@ class DnsController extends Controller
         $domain        = trim($request->input('domain'));
 
         $ptrZoneDomain = strtolower(rtrim($networkSubnet, '.'));
+        if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv6_ptr')) {
+            return $denied;
+        }
         $cleanRawFqdn  = strtolower(rtrim($rawFqdn, '.'));
         $ptrFqdn       = $cleanRawFqdn . '.';
 
@@ -999,6 +1032,32 @@ class DnsController extends Controller
         $hex = unpack('H*', $bin)[1];
         return implode('.', array_reverse(str_split($hex))) . '.ip6.arpa.';
     }    
+
+    /**
+     * 寫入動作的權限檢查：必須是「資訊」職務，且 Zone 屬於登入者自己的學校。
+     * Zone 名稱來自表單欄位，使用者可以竄改，所以每個新增 / 刪除動作都要呼叫。
+     *
+     * @param  string|null $zone 要操作的 Zone 名稱
+     * @param  string      $type dns_data.csv 的類型：ipv4、ipv4_ptr、ipv6_ptr
+     * @return \Illuminate\Http\RedirectResponse|null 無權限時回傳導向，否則 null
+     */
+    private function denyUnlessOwnsZone($zone, $type)
+    {
+        if (!str_contains(auth()->user()->kind ?? '', '資訊')) {
+            return redirect()->route('index');
+        }
+
+        $zone = strtolower(rtrim(trim((string) $zone), '.'));
+        $owned = array_map(function ($z) {
+            return strtolower(rtrim(trim($z), '.'));
+        }, $this->getDnsData()[$type] ?? []);
+
+        if ($zone === '' || !in_array($zone, $owned, true)) {
+            return redirect()->route('index')->with('error', '您無權限管理此網域的 DNS 記錄！');
+        }
+
+        return null;
+    }
 
     private function getDnsData()
     {

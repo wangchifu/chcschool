@@ -30,10 +30,11 @@
             @foreach($navSchool[$type] ?? [] as $zone)
                 @php $isCurrent = strtolower(rtrim($zone, '.')) === $navCurrent; @endphp
                 <a href="{{ route($meta['route'], [$meta['param'] => $zone]) }}"
-                   class="btn btn-sm rounded-pill {{ $isCurrent ? 'btn-' . $meta['color'] . ' fw-bold' : 'btn-outline-' . $meta['color'] }}"
+                   class="dns-zone-tab {{ $isCurrent ? 'active' : '' }}"
                    @if($isCurrent) aria-current="page" @endif
                    title="{{ $meta['label'] }}：{{ $zone }}">
-                    {{ $meta['label'] }} <span class="font-monospace ms-1">{{ $zone }}</span>
+                    <span class="dns-tag dns-tag-{{ $type }}">{{ $meta['label'] }}</span>
+                    <span class="font-monospace">{{ $zone }}</span>
                 </a>
             @endforeach
         @endforeach

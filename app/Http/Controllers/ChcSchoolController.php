@@ -779,6 +779,13 @@ class ChcSchoolController extends Controller
                                 $value = $rr->rdata ?? '';
                             }
                             break;
+                        case 'SRV':
+                            // 原本落到 default 會顯示成二進位 rdata，畫面是亂碼，也無法用它刪除
+                            $value = "{$rr->priority} {$rr->weight} {$rr->port} " . rtrim($rr->target, '.') . '.';
+                            break;
+                        case 'CAA':
+                            $value = "{$rr->flags} {$rr->tag} \"" . trim($rr->value, '"') . '"';
+                            break;
                         default:
                             $value = $rr->rdata ?? ($rr->address ?? '');
                             break;
@@ -845,25 +852,21 @@ class ChcSchoolController extends Controller
 
         $ttlSeconds = $this->convertTtlToSeconds($ttlOption);
 
-        // 左側域名處理 (FQDN)
-        if ($name === '@' || $name === $this->zoneDomain) {
-            $fqdn = $this->zoneDomain . '.';
-            $saveKey = '@';
-        } else {
-            $cleanInput = str_replace('.' . $this->zoneDomain, '', $name);
-            $fqdn = $cleanInput . '.' . $this->zoneDomain . '.';
-            $saveKey = $cleanInput;
+        // 送出前先檢查格式並正規化，不合法就直接回報，不送到 DNS 伺服器
+        $checked = \App\Support\DnsRecordRules::check($type, $name, $value, $this->zoneDomain);
+        if ($checked['error']) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：' . $checked['error']);
+        }
+        $value   = $checked['value'];
+        $saveKey = $checked['name']; // '@' 或不含 Zone 的相對名稱
+        $fqdn    = ($saveKey === '@' ? '' : $saveKey . '.') . $this->zoneDomain . '.';
+
+        // CNAME 不能和同名的其他記錄並存
+        if ($conflict = \App\Support\DnsRecordRules::cnameConflict($this->dnsServer, $this->zoneDomain, $fqdn, $type)) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：' . $conflict);
         }
 
-        // 組裝 RR 字串 (保留使用者輸入的原始 value，不強加或裁切點)
-        if ($type === 'MX') {
-            if (!preg_match('/^\d+\s+/', $value)) {
-                $value = "20 {$value}";
-            }
-            $rrString = "{$fqdn} {$ttlSeconds} IN MX {$value}";
-        } else {
-            $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
-        }
+        $rrString = "{$fqdn} {$ttlSeconds} IN {$type} {$value}";
 
         try {
             $updater = new Net_DNS2_Updater($this->zoneDomain, [
@@ -901,7 +904,7 @@ class ChcSchoolController extends Controller
                 $stmt->execute([
                     ':name'  => $saveKey,
                     ':type'  => $type,
-                    ':value' => $value,
+                    ':value' => $checked['store'],
                     ':zone'  => $this->zoneDomain,
                     ':note'  => $note,
                 ]);
@@ -955,6 +958,10 @@ class ChcSchoolController extends Controller
             }
 
             $rr = Net_DNS2_RR::fromString($rrString);
+            // TXT 的顯示值不含字串邊界，改用 DNS 上的原始記錄來刪，否則含空白的值會刪不到
+            if ($type === 'TXT' && !empty($value)) {
+                $rr = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value) ?: $rr;
+            }
             $updater->delete($rr);
             $updater->update();
 
@@ -1106,7 +1113,9 @@ class ChcSchoolController extends Controller
 
             // 從 Zone 名稱逆向推算基本 IP 前三碼 (例如 "64-26.93.23.163.in-addr.arpa" -> "163.23.93")
             $zoneParts = explode('.', $ptrZoneDomain); // ['64-26', '93', '23', '163', 'in-addr', 'arpa']
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
         } else {
             // 情況 B：傳入標準三碼網段，例如 "163.23.200"
             $ipParts = explode('.', $networkSubnet);
@@ -1201,6 +1210,7 @@ class ChcSchoolController extends Controller
         return view('chcschool.dns_admin_ptr', [
             'dnsServer'     => $this->dnsServer,
             'networkSubnet' => $networkSubnet,
+            'baseSubnet'    => $baseSubnet, // IP 前三碼，例如 "163.23.93"，供畫面顯示
             'ptrZoneDomain' => $ptrZoneDomain,
             'records'       => $records,
             'error'         => $error,
@@ -1238,7 +1248,9 @@ class ChcSchoolController extends Controller
 
             // 計算完整 IP (供頁面高亮辨識)
             $zoneParts = explode('.', $ptrZoneDomain);
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
             $fullIp = "{$baseSubnet}.{$ipLast}";
         } else {
             // 情況 B：例如 "163.23.200"
@@ -1330,7 +1342,9 @@ class ChcSchoolController extends Controller
 
             // 計算完整 IP (供訊息顯示與資料庫比對)
             $zoneParts = explode('.', $ptrZoneDomain);
-            $baseSubnet = sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
+            $baseSubnet = count($zoneParts) === 5
+                ? "{$zoneParts[2]}.{$zoneParts[1]}.{$zoneParts[0]}"   // 完整 /24，例如 "200.23.163.in-addr.arpa"
+                : sprintf('%s.%s.%s', $zoneParts[3] ?? '', $zoneParts[2] ?? '', $zoneParts[1] ?? '');
             $fullIp = "{$baseSubnet}.{$ipLast}";
         } else {
             // 情況 B：例如 "163.23.200"
