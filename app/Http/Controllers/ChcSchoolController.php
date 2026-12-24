@@ -739,11 +739,7 @@ class ChcSchoolController extends Controller
                     $rawName = rtrim($rr->name, '.'); // 轉送回來的名稱 (如: chc.edu.tw)
                     
                     // 1. 名稱轉換：如果等於 zoneDomain，名稱統一轉成 '@'
-                    if ($rawName === $this->zoneDomain) {
-                        $displayName = '@';
-                    } else {
-                        $displayName = str_replace('.' . $this->zoneDomain, '', $rawName);
-                    }
+                    $displayName = \App\Support\DnsRecordRules::relativeName($rawName, $this->zoneDomain);
 
                     // 2. 針對 NS、CNAME、MX、A/AAAA 精確拿取原始紀錄值（保留真實點號）
                     $value = '';
@@ -943,12 +939,10 @@ class ChcSchoolController extends Controller
                 'timeout'     => 5,
             ]);
 
-            if ($name === '@' || $name === $this->zoneDomain) {
-                $fullName = $this->zoneDomain . '.';
-            } else {
-                $cleanInput = str_replace('.' . $this->zoneDomain, '', $name);
-                $fullName = $cleanInput . '.' . $this->zoneDomain . '.';
-            }
+            // $name 來自列表，是「相對於 Zone 的名稱」(@ 代表 Zone 本身)，直接接上 Zone 即可。
+            // 不能再把名稱裡的 Zone 去掉：有些記錄的名稱本身就含 Zone (例如誤建的 sfs3.fsjh.chc.edu.tw.fsjh.chc.edu.tw)，
+            // 去掉會變成另一個名稱，結果刪不到卻顯示成功。
+            $fullName = ($name === '@' ? '' : rtrim($name, '.') . '.') . $this->zoneDomain . '.';
 
             $rrString = "{$fullName} 86400 IN {$type}";
             if (!empty($value)) {
@@ -956,26 +950,25 @@ class ChcSchoolController extends Controller
             }
 
             // TXT 的顯示值不含字串邊界：先向 DNS 查出原始字串再刪，否則含空白的值會刪不到。
-            // 查不到時退回原本的做法 (直接用顯示值組 RR)。
-            $txtStrings = ($type === 'TXT' && !empty($value))
-                ? \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value)
-                : null;
-            $rr = $txtStrings !== null
-                ? \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'TXT', '', $txtStrings)
-                : Net_DNS2_RR::fromString($rrString);
+            if ($type === 'TXT' && !empty($value)) {
+                $txtStrings = \App\Support\DnsRecordRules::findTxt($this->dnsServer, $fullName, $value);
+                if ($txtStrings === null) {
+                    // 對不上就不要送出刪除：DNS 對「刪除不存在的記錄」不會報錯，會變成顯示成功卻沒刪掉
+                    return redirect()->back()->with('error', '刪除失敗：在 DNS 上找不到內容相符的 TXT 記錄（可能已被修改或刪除，或暫時查詢不到），請重新整理頁面後再試。');
+                }
+                $rr = \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'TXT', '', $txtStrings);
+            } elseif ($type === 'CAA' && !empty($value)) {
+                $rr = \App\Support\DnsRecordRules::buildRecord($fullName, 86400, 'CAA', $value);
+            } else {
+                $rr = Net_DNS2_RR::fromString($rrString);
+            }
             $updater->delete($rr);
             $updater->update();
 
             // 💡 刪除 BIND9 紀錄成功後，同步刪除 MySQL forward 資料表中的備註
+            // 只清「這一筆」的備註：同名同類型的其他記錄 (例如 @ 的其他 MX) 各有備註，不能一起刪
             if ($this->pdo) {
-                $sql = "DELETE FROM forward WHERE zone = :zone AND name = :name AND type = :type";
-                
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([
-                    ':zone' => $this->zoneDomain,
-                    ':name' => $name,
-                    ':type' => $type,
-                ]);
+                \App\Support\DnsRecordRules::deleteForwardNote($this->pdo, $this->zoneDomain, $name, $type, $value);
             }
 
             // 💡 使用 back() 可自動彈回上一頁並帶入成功訊息
@@ -1022,12 +1015,8 @@ class ChcSchoolController extends Controller
         } else {
             // 正解邏輯：組裝 FQDN
             $this->zoneDomain = $zoneDomain;
-            if ($name === '@' || $name === $this->zoneDomain) {
-                $fqdn = $this->zoneDomain;
-            } else {
-                $cleanInput = str_replace('.' . $this->zoneDomain, '', $name);
-                $fqdn = $cleanInput . '.' . $this->zoneDomain;
-            }
+            // $name 來自列表的相對名稱，直接接上 Zone (理由同 destroy)
+            $fqdn = $name === '@' ? $this->zoneDomain : rtrim($name, '.') . '.' . $this->zoneDomain;
         }
 
         try {

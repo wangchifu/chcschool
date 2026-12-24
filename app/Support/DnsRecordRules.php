@@ -210,7 +210,7 @@ class DnsRecordRules
      * 建立要送給 DNS 伺服器的 RR 物件。
      *
      * TXT 不把內容交給 Net_DNS2 的字串解析，而是先用佔位字串建立，再直接指定字串陣列，
-     * 內容才不會因為引號內的空白、反斜線而遺失。
+     * 內容才不會因為引號內的空白、反斜線而遺失。CAA 同樣直接指定欄位以保留大小寫。
      *
      * @param  string     $fqdn 完整名稱 (結尾有無點皆可)
      * @param  int        $ttl  TTL 秒數
@@ -226,6 +226,17 @@ class DnsRecordRules
         if (strtoupper($type) === 'TXT' && is_array($text)) {
             $rr = \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN TXT \"x\"");
             $rr->text = array_values($text);
+
+            return $rr;
+        }
+
+        // CAA：Net_DNS2 解析字串時會把值轉成小寫；值含大寫的既有記錄就會對不上而刪不掉
+        // (DNS 對「刪除不存在的記錄」不報錯，畫面會顯示成功)。這裡直接指定欄位，保留原本的大小寫。
+        if (strtoupper($type) === 'CAA' && preg_match('/^(\d{1,3})\s+(\S+)\s+"?(.*?)"?$/', trim((string) $value), $m)) {
+            $rr = \Net_DNS2_RR::fromString("{$fqdn} {$ttl} IN CAA {$m[1]} {$m[2]} \"x\"");
+            $rr->flags = (int) $m[1];
+            $rr->tag   = $m[2];
+            $rr->value = $m[3];
 
             return $rr;
         }
@@ -263,6 +274,66 @@ class DnsRecordRules
         }
 
         return null;
+    }
+
+    /**
+     * 把完整名稱轉成列表用的相對名稱：Zone 本身回傳 '@'，其餘去掉結尾的 Zone。
+     * 比對不分大小寫 (DNS 名稱本來就不分大小寫；Zone 檔若手動寫成大寫，原本會去不掉而顯示、刪除都出錯)。
+     */
+    public static function relativeName($name, $zone)
+    {
+        $name = rtrim((string) $name, '.');
+        $zone = rtrim((string) $zone, '.');
+
+        if ($name === '@' || strcasecmp($name, $zone) === 0) {
+            return '@';
+        }
+
+        $suffix = '.' . $zone;
+        if (strlen($name) > strlen($suffix) && strcasecmp(substr($name, -strlen($suffix)), $suffix) === 0) {
+            return substr($name, 0, -strlen($suffix));
+        }
+
+        return $name;
+    }
+
+    /**
+     * 刪除正解記錄後，同步清掉備註資料表 (forward) 裡「這一筆記錄」的備註。
+     *
+     * 同一個名稱、同一種類型常有好幾筆記錄 (例如 @ 的多筆 MX)，各有各的備註，
+     * 所以要連記錄值一起比對，不能只用名稱加類型，否則會把其他幾筆的備註一起清掉。
+     * 比對方式與列表顯示備註時相同：不分大小寫、忽略結尾的點。
+     *
+     * @param  \PDO   $pdo
+     * @param  string $zone  Zone 名稱
+     * @param  string $name  列表上的名稱 (@ 或相對名稱)
+     * @param  string $type  記錄類型
+     * @param  string $value 列表上的記錄值；空值代表該名稱該類型的記錄已全部刪除
+     * @return int 清掉的備註筆數
+     */
+    public static function deleteForwardNote(\PDO $pdo, $zone, $name, $type, $value)
+    {
+        if (empty($value)) {
+            $stmt = $pdo->prepare('DELETE FROM forward WHERE zone = :zone AND name = :name AND type = :type');
+            $stmt->execute([':zone' => $zone, ':name' => $name, ':type' => $type]);
+
+            return $stmt->rowCount();
+        }
+
+        $stmt = $pdo->prepare('SELECT id, value FROM forward WHERE zone = :zone AND name = :name AND type = :type');
+        $stmt->execute([':zone' => $zone, ':name' => $name, ':type' => $type]);
+
+        $wanted = strtolower(rtrim($value, '.'));
+        $deleted = 0;
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            if (strtolower(rtrim((string) $row['value'], '.')) === $wanted) {
+                $delete = $pdo->prepare('DELETE FROM forward WHERE id = :id');
+                $delete->execute([':id' => $row['id']]);
+                $deleted += $delete->rowCount();
+            }
+        }
+
+        return $deleted;
     }
 
     /**
