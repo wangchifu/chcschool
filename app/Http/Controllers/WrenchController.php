@@ -16,6 +16,21 @@ class WrenchController extends Controller
         $dbPath = storage_path(env('SQLITE', 'app/privacy/chcschool_qa.db'));
         $this->db = new SQLite3($dbPath);
     }
+
+    /**
+     * 執行 SQL。值一律用參數帶入，不可直接接進 SQL 字串 (防 SQL injection)。
+     */
+    private function run($sql, array $values = [])
+    {
+        $statement = $this->db->prepare($sql);
+        foreach (array_values($values) as $index => $value) {
+            $type = $value === null ? SQLITE3_NULL : (is_int($value) ? SQLITE3_INTEGER : SQLITE3_TEXT);
+            $statement->bindValue($index + 1, $value, $type);
+        }
+
+        return $statement->execute();
+    }
+
     public function index($page=null)
     {
         //$wrenches = Wrench::orderBy('id','DESC')->paginate('10');
@@ -26,15 +41,13 @@ class WrenchController extends Controller
         //while($row = $ret->fetchArray(SQLITE3_ASSOC)){
         //    echo $row['content']."<br>";
         //}
-        $page = (empty($page))?"1":$page;
+        $page = max(1, (int) $page);
         $n1 = ($page-1)*10;
         $admin =(auth()->user()->code == env('ADMIN_CODE') and auth()->user()->username == env('ADMIN_USERNAME'))?"1":"";
         if(session('sys_login')==1){
             $admin = "1";
         }
-        $sql = "select * from wrenches order by id DESC limit ".$n1.",10";
-        $this->db->exec($sql);
-        $ret = $this->db->query($sql);
+        $ret = $this->run('select * from wrenches order by id DESC limit ?, 10', [$n1]);
         $i=0;
         $wrenches = [];
         while($row = $ret->fetchArray(SQLITE3_ASSOC)){
@@ -79,8 +92,10 @@ class WrenchController extends Controller
 
     public function store(Request $request)
     {
-        $sql = "INSERT INTO wrenches (school,job_title,name,email, content, show, created_at,updated_at) VALUES ('".auth()->user()->school."','".auth()->user()->title."','".auth()->user()->name."','".$request->input('email')."','".$request->input('content')."',0,'".date('Y-m-d H:i:s')."','".date('Y-m-d H:i:s')."');";
-        $this->db->exec($sql);
+        $now = date('Y-m-d H:i:s');
+        $this->run('INSERT INTO wrenches (school, job_title, name, email, content, show, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)', [
+            auth()->user()->school, auth()->user()->title, auth()->user()->name, $request->input('email'), (string) $request->input('content'), $now, $now,
+        ]);
 
         $id = $this->db->lastInsertRowID();
 
@@ -121,12 +136,9 @@ class WrenchController extends Controller
 
     public function reply(Request $request)
     {
-        $sql = "select * from wrenches where id='".$request->input('id')."'";
-        $this->db->exec($sql);
-        $ret = $this->db->query($sql);
+        $ret = $this->run('select * from wrenches where id = ?', [(int) $request->input('id')]);
         while($row = $ret->fetchArray(SQLITE3_ASSOC)){
-            $sql = "update wrenches set show = '1',reply='".$request->input('reply')."',updated_at='".date('Y-m-d H:i:s')."' where id='".$row['id']."';";
-            $this->db->exec($sql);
+            $this->run("update wrenches set show = '1', reply = ?, updated_at = ? where id = ?", [$request->input('reply'), date('Y-m-d H:i:s'), $row['id']]);
             $content = $row['content'];
             $user_email = $row['email'];
         }
@@ -151,26 +163,26 @@ class WrenchController extends Controller
 
     public function set_show($id)
     {
-        $sql = "update wrenches set show = '1' where id='".$id."';";
-        $this->db->exec($sql);
+        $this->run("update wrenches set show = '1' where id = ?", [(int) $id]);
 
         return redirect()->route('wrench.index');
     }
 
     public function destroy($id)
     {
-        $folder = storage_path('app/public/wrenches/'.$id);
-        del_folder($folder);
-
-        $sql = "delete from wrenches where id='".$id."';";
-        $this->db->exec($sql);
+        // 轉成數字，避免 .. 之類的值刪到其他資料夾
+        $id = (int) $id;
+        if ($id > 0) {
+            del_folder(storage_path('app/public/wrenches/' . $id));
+            $this->run('delete from wrenches where id = ?', [$id]);
+        }
 
         return redirect()->route('wrench.index');
     }
 
     public function download($wrench_id, $filename)
     {
-        $file = storage_path('app/public/wrenches/' . $wrench_id . '/' . $filename);
+        $file = storage_path('app/public/wrenches/' . (int) $wrench_id . '/' . basename($filename));
         return response()->download($file);
     }
 }
