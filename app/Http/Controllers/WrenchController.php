@@ -164,17 +164,15 @@ class WrenchController extends Controller
         return redirect()->route('wrench.index');
     }
 
-    public function set_show(Request $request)
-    {
-        $id = $request->input('id');
+    public function set_show($id)
+    {        
         $this->run("update wrenches set show = '1' where id = ?", [(int) $id]);
 
         return redirect()->route('wrench.index');
     }
 
-    public function destroy(Request $request)
-    {
-        $id = $request->input('id');
+    public function destroy($id)
+    {        
         // 轉成數字，避免 .. 之類的值刪到其他資料夾
         $id = (int) $id;
         if ($id > 0) {
