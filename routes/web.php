@@ -773,8 +773,8 @@ Route::group(['middleware' => 'admin'], function () {
 
     //報錯管理員回覆
     Route::post('wrench/reply', 'WrenchController@reply')->name('wrench.reply');
-    Route::get('wrench/set_show/{id}', 'WrenchController@set_show')->name('wrench.set_show');
-    Route::get('wrench/destroy/{id}', 'WrenchController@destroy')->name('wrench.destroy');
+    Route::post('wrench/set_show/{id}', 'WrenchController@set_show')->name('wrench.set_show');
+    Route::delete('wrench/destroy/{id}', 'WrenchController@destroy')->name('wrench.destroy');
 
     //系統教學
     Route::get('teach_system', 'HomeController@teach_system')->name('teach_system');
