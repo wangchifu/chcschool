@@ -15,7 +15,7 @@ Route::post('webhook', 'HomeController@webhook')->name('webhook');
 Route::get('close', 'SetupController@close')->name('close');
 
 Route::get('/', 'HomeController@index')->name('index');
-Route::get('/index', 'HomeController@index')->name('index');
+Route::get('index', 'HomeController@index')->name('index');
 
 Route::get('/sitemap', 'HomeController@sitemap')->name('sitemap');
 
