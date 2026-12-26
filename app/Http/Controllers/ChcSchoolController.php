@@ -292,47 +292,21 @@ class ChcSchoolController extends Controller
     }
 
     public function pages(){        
-        ///////////////////////////////連接資料庫
-        $dbms='mysql';     //数据库类型
-        $host=env('DNS_DB_HOST'); //数据库主机名
-        $dbName=env('DNS_DB_NAME');    //使用的数据库
-        $user=env('DNS_DB_USER');      //数据库连接用户名
-        $pass=env('DNS_DB_PASS');          //对应的密码
-        $dsn="$dbms:host=$host;dbname=$dbName";
+    ///////////////////////////////連接資料庫 (dns_records)
+        $dbms   = 'mysql';
+        $host   = env('DDNS_SERVER');
+        $dbName = 'dns_records';
+        $user   = env('DDNS_DB_USER');
+        $pass   = env('DDNS_DB_PASS');
+        $dsn    = "$dbms:host=$host;dbname=$dbName;charset=utf8mb4";
 
         try {
-            $dbh = new PDO($dsn, $user, $pass); //初始化一个PDO对象
-            $dbh->query('SET NAMES "utf8"');
-
+            $dbh = new PDO($dsn, $user, $pass);
+            $dbh->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         } catch (PDOException $e) {
-            die ("Error!: " . $e->getMessage() . "<br/>");
+            die("Error!: " . $e->getMessage() . "<br/>");
         }
 
-        $schools = [];
-        $school3_1 = 0;
-        $school3_2 = 0;
-        // 使用 IN 一次查詢兩種 rdata，並將 rdata 一併選出
-        $sql = "SELECT DISTINCT u.brief, r.rdata 
-                FROM RR r, unit u 
-                WHERE CONCAT(r.fqdn, '.chc', '.edu', '.tw') = u.domain 
-                AND r.rdata IN ('163.23.200.50', '163.23.200.49');";
-
-        $result = $dbh->query($sql);
-
-        foreach ($result as $row) {
-            if ($row['rdata'] === '163.23.200.50') {
-                $schools[$row['brief']] = "50";
-                $school3_1++;
-            } elseif ($row['rdata'] === '163.23.200.49') {
-                $schools[$row['brief']] = "49";
-                $school3_2++;
-            }
-        }
-
-        $schools['原斗國中小'] = $schools['原斗國小'];
-        $schools['成功高中'] = "50";
-        $school3_1++;
-        
         $all_school = [];
         $all_school['彰化市'] = [];
         $all_school['芬園鄉'] = [];
@@ -572,18 +546,53 @@ class ChcSchoolController extends Controller
         $all_school['田中鎮']['074776'] = ['school' => '新民國小', 'website' => 'smps.chc.edu.tw'];
         $all_school['溪湖鎮']['074777'] = ['school' => '湖北國小', 'website' => 'hbps.chc.edu.tw'];
 
-        $townships = [];
-        foreach($all_school as $k => $v) {
-            $townships[] = $k;
+        // 建立「網域 => 學校名稱」的對照表，用來取代原本的 unit 資料表
+        $domain_to_school = [];
+        foreach ($all_school as $town => $items) {
+            foreach ($items as $code => $info) {
+                $domain_to_school[strtolower($info['website'])] = $info['school'];
+            }
         }
 
+        $schools   = [];
+        $school3_1 = 0;
+        $school3_2 = 0;
+
+        // 改查詢 dns_records.forward 資料表
+        $sql = "SELECT DISTINCT `name`, `value`
+                FROM `forward`
+                WHERE `zone` = 'chc.edu.tw'
+                AND `type` = 'A'
+                AND `value` IN ('163.23.200.50', '163.23.200.49')";
+
+        $result = $dbh->query($sql);
+
+        foreach ($result as $row) {
+            $domain = strtolower($row['name']) . '.chc.edu.tw';
+            if (!isset($domain_to_school[$domain])) {
+                continue;
+            }
+
+            $school_name = $domain_to_school[$domain];
+
+            if ($row['value'] === '163.23.200.50') {
+                $schools[$school_name] = "50";
+                $school3_1++;
+            } elseif ($row['value'] === '163.23.200.49') {
+                $schools[$school_name] = "49";
+                $school3_2++;
+            }
+        }
+
+        $townships = array_keys($all_school);
+
         $data = [
-            'school3_1'=> $school3_1,
-            'school3_2'=> $school3_2,
-            'schools'=> $schools,
-            'townships' => $townships,
+            'school3_1'  => $school3_1,
+            'school3_2'  => $school3_2,
+            'schools'    => $schools,
+            'townships'  => $townships,
             'all_school' => $all_school,
-        ];        
+        ];
 
         return view('chcschool.pages', $data);
     }
