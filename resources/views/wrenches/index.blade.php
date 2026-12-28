@@ -57,7 +57,10 @@
                             <div class="card-header" style="background-color: #FFCC22">
                                 @if($admin==1)
                                     @if($wrench['show'] !=1)
-                                        <a href="{{ route('wrench.set_show',$wrench['id']) }}" class="btn btn-success btn-sm" onclick="return confirm('確定嗎？')">設為顯示</a>
+                                        <form action="{{ route('wrench.set_show', $wrench['id']) }}" method="POST" style="display: inline-block;" onsubmit="return confirm('確定嗎？')">
+                                            @csrf
+                                            <button type="submit" class="btn btn-success btn-sm">設為顯示</button>
+                                        </form>
                                     @endif
 				    {{ $wrench['school'] }} / {{ $wrench['job_title']  }} / {{ $wrench['name'] }} /
                                 @else
@@ -65,7 +68,13 @@
                                 @endif
                                 {{ $wrench['created_at'] }}
                                 @if($admin==1)
-                                    <a href="{{ route('wrench.destroy',$wrench['id']) }}" onclick="return confirm('確定刪除？')"><i class="fas fa-times-circle text-danger"></i></a>
+                                    <form action="{{ route('wrench.destroy', $wrench['id']) }}" method="POST" style="display: inline-block;" onsubmit="return confirm('確定刪除？')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" style="border: none; background: transparent; padding: 0; cursor: pointer;">
+                                            <i class="fas fa-times-circle text-danger"></i>
+                                        </button>
+                                    </form>                                    
                                 @endif
                             </div>
                             <div class="card-body" style="background-color: #FFFFBB">

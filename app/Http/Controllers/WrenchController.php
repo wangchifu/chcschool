@@ -92,6 +92,9 @@ class WrenchController extends Controller
 
     public function store(Request $request)
     {
+        $request->validate([
+            'files.*' => 'file|max:10240|mimes:jpg,jpeg,png,gif,pdf,doc,docx,xls,xlsx,odt,ods,txt',
+        ]);
         $now = date('Y-m-d H:i:s');
         $this->run('INSERT INTO wrenches (school, job_title, name, email, content, show, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)', [
             auth()->user()->school, auth()->user()->title, auth()->user()->name, $request->input('email'), (string) $request->input('content'), $now, $now,
@@ -162,14 +165,14 @@ class WrenchController extends Controller
     }
 
     public function set_show($id)
-    {
+    {        
         $this->run("update wrenches set show = '1' where id = ?", [(int) $id]);
 
         return redirect()->route('wrench.index');
     }
 
     public function destroy($id)
-    {
+    {        
         // 轉成數字，避免 .. 之類的值刪到其他資料夾
         $id = (int) $id;
         if ($id > 0) {
