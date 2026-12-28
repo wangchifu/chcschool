@@ -131,11 +131,37 @@
             <div id="no-dns-data" class="alert alert-secondary text-center py-4 shadow-sm mt-3 d-none">
                 該分類下目前沒有任何資料。
             </div>
+
+            <!-- 分頁：在瀏覽器內切換，搜尋仍會找全部學校 -->
+            <div id="dns-pager" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 d-none">
+                <span class="small text-muted" id="dns-page-info" aria-live="polite"></span>
+                <nav aria-label="學校分頁">
+                    <ul class="pagination pagination-sm flex-wrap mb-0" id="dns-page-list"></ul>
+                </nav>
+                <label class="d-flex align-items-center gap-2 small text-muted text-nowrap">
+                    每頁
+                    <select id="dns-page-size" class="form-select form-select-sm w-auto">
+                        <option value="24">24 間</option>
+                        <option value="48">48 間</option>
+                        <option value="96">96 間</option>
+                        <option value="all">全部</option>
+                    </select>
+                </label>
+            </div>
         </div>
 
     </main>
 
     <!-- 浮動視窗 (Modal) -->
+    <style>
+        /* 開關名單視窗時保留捲軸，頁面寬度不變，卡片就不必重新排版 */
+        body.modal-open { overflow-y: scroll !important; padding-right: 0 !important; }
+
+        /* 畫面外的學校卡片先不排版、不繪製，捲到才畫 */
+        .dns-school-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+
+        #dns-card-container { scroll-margin-top: 1rem; }
+    </style>
     <div class="modal" id="dnsAdminModal" tabindex="-1" aria-labelledby="dnsAdminModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
@@ -235,7 +261,79 @@
             const MAX_RESULTS = 50;
             const STORAGE_KEY = 'dns_admin_search';
 
+            const pager = document.getElementById('dns-pager');
+            const pageInfo = document.getElementById('dns-page-info');
+            const pageList = document.getElementById('dns-page-list');
+            const pageSize = document.getElementById('dns-page-size');
+
             let currentFilter = 'all';
+            let currentPage = 1;
+            let matchedCards = [];
+
+            // 要顯示的頁碼：第一頁、最後一頁、目前頁的前後各一頁，中間用 … 代替
+            function pageNumbers(total) {
+                const pages = [];
+                for (let n = 1; n <= total; n++) {
+                    if (n === 1 || n === total || Math.abs(n - currentPage) <= 1) {
+                        pages.push(n);
+                    } else if (pages[pages.length - 1] !== null) {
+                        pages.push(null);
+                    }
+                }
+                return pages;
+            }
+
+            // 只顯示符合條件的學校中，屬於目前這一頁的卡片
+            function renderPage() {
+                const size = pageSize.value === 'all' ? Math.max(matchedCards.length, 1) : Number(pageSize.value);
+                const totalPages = Math.max(1, Math.ceil(matchedCards.length / size));
+                currentPage = Math.min(Math.max(1, currentPage), totalPages);
+                const start = (currentPage - 1) * size;
+                const onPage = new Set(matchedCards.slice(start, start + size));
+                schoolCards.forEach(card => card.classList.toggle('d-none', !onPage.has(card)));
+
+                pager.classList.toggle('d-none', matchedCards.length === 0);
+                pageInfo.textContent = `第 ${start + 1}–${start + onPage.size} 間，共 ${matchedCards.length} 間`;
+
+                pageList.replaceChildren();
+                if (totalPages > 1) {
+                    addPageButton('‹', currentPage - 1, currentPage === 1, '上一頁');
+                    pageNumbers(totalPages).forEach(n => {
+                        n === null ? addPageButton('…', null, true) : addPageButton(String(n), n, false, `第 ${n} 頁`);
+                    });
+                    addPageButton('›', currentPage + 1, currentPage === totalPages, '下一頁');
+                }
+                saveState();
+            }
+
+            function addPageButton(text, page, disabled, label) {
+                const isCurrent = page === currentPage;
+                const li = document.createElement('li');
+                li.className = 'page-item' + (disabled ? ' disabled' : '') + (isCurrent ? ' active' : '');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'page-link';
+                button.textContent = text;
+                button.disabled = disabled;
+                if (label) button.setAttribute('aria-label', label);
+                if (isCurrent) button.setAttribute('aria-current', 'page');
+                button.addEventListener('click', () => {
+                    currentPage = page;
+                    renderPage();
+                    document.getElementById('dns-card-container').scrollIntoView();
+                });
+                li.appendChild(button);
+                pageList.appendChild(li);
+            }
+
+            // 記住搜尋條件與頁碼，從 Zone 頁回來時還原
+            function saveState() {
+                try {
+                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        q: searchInput.value, filter: currentFilter, page: currentPage, size: pageSize.value,
+                    }));
+                } catch (e) {}
+            }
 
             // 產生搜尋結果下拉清單 (每筆都是可點進去的連結)
             function renderResults(matched, hasKeyword) {
@@ -398,28 +496,21 @@
                 });
 
                 // 學校卡片內沒有任何符合的 Zone 就整張收起
-                let visibleSchools = 0;
-                schoolCards.forEach(card => {
-                    const hasVisible = card.querySelector('.dns-zone-item:not(.d-none)') !== null;
-                    card.classList.toggle('d-none', !hasVisible);
-                    if (hasVisible) visibleSchools++;
-                });
+                matchedCards = [...schoolCards].filter(card => card.querySelector('.dns-zone-item:not(.d-none)') !== null);
+                renderPage();
 
                 renderResults(matched, keywords.length > 0);
 
-                // 記住搜尋條件，從 Zone 頁回來時還原
-                try {
-                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ q: searchInput.value, filter: currentFilter }));
-                } catch (e) {}
-
-                searchCount.textContent = keywords.length > 0 ? `符合 ${visibleSchools} 校 / ${visibleCount} 個 Zone` : '';
+                searchCount.textContent = keywords.length > 0 ? `符合 ${matchedCards.length} 校 / ${visibleCount} 個 Zone` : '';
                 noDataAlert.textContent = keywords.length > 0
                     ? '找不到符合搜尋條件的資料。'
                     : '該分類下目前沒有任何資料。';
                 noDataAlert.classList.toggle('d-none', visibleCount !== 0 || dnsItems.length === 0);
             }
 
-            searchInput.addEventListener('input', applyFilters);
+            // 條件改變就回到第 1 頁
+            searchInput.addEventListener('input', () => { currentPage = 1; applyFilters(); });
+            pageSize.addEventListener('change', () => { currentPage = 1; renderPage(); });
             searchInput.addEventListener('focus', applyFilters);
 
             searchInput.addEventListener('keydown', function (e) {
@@ -441,6 +532,7 @@
                 button.addEventListener('click', function () {
                     const filter = this.getAttribute('data-filter');
                     currentFilter = filter;
+                    currentPage = 1;
 
                     // 切換 Active 樣式
                     filterButtons.forEach(btn => {
@@ -463,19 +555,19 @@
                 });
             });
 
-            // 還原上次的搜尋條件
+            // 還原上次的搜尋條件與頁碼
+            let saved = null;
             try {
-                const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
-                if (saved) {
-                    searchInput.value = saved.q || '';
-                    const savedButton = [...filterButtons].find(btn => btn.dataset.filter === saved.filter);
-                    if (savedButton && saved.filter !== 'all') {
-                        savedButton.click();
-                    } else {
-                        applyFilters();
-                    }
-                }
+                saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
             } catch (e) {}
+            if (saved) {
+                searchInput.value = saved.q || '';
+                if ([...pageSize.options].some(o => o.value === saved.size)) pageSize.value = saved.size;
+                const savedButton = [...filterButtons].find(btn => btn.dataset.filter === saved.filter);
+                if (savedButton && saved.filter !== 'all') savedButton.click();
+                currentPage = Number(saved.page) || 1;
+            }
+            applyFilters();
         });
     </script>
 
