@@ -1,6 +1,7 @@
 {{--
     快速搜尋視窗：管理端每一頁共用 (總頁與三種 Zone 頁)。
     在頁面任何地方按 / 或 Ctrl+K 開啟，打學校名稱、代碼、完整域名或 IP 找到 Zone，Enter 直接進入。
+    在 Zone 頁還會同時找「這個 Zone 的記錄」(名稱、類型、記錄值、備註)，選了就捲到那一筆。
     需要 $dns_data (全部學校的 Zone 清單)。
     同時提供 window.DnsZoneSearch 給總頁的搜尋框使用，比對規則只寫在這裡一份。
 --}}
@@ -49,6 +50,9 @@
     }
     .dns-palette-item.active { background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a; }
     .dns-palette-item .dns-tag { min-width: 5.6em; flex-shrink: 0; }
+    .dns-palette-item .dns-palette-value { min-width: 0; color: #6b7280; font-size: .85rem; }
+    /* 從視窗選了某一筆記錄後，在表格裡短暫框起來 */
+    tr.dns-row-flash > td { box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb; background: #eff6ff !important; }
     .dns-palette-footer { display: flex; flex-wrap: wrap; gap: 1rem; padding: .5rem 1.1rem; border-top: 1px solid #e5e7eb; background: #f9fafb; font-size: .75rem; color: #6b7280; }
 </style>
 
@@ -244,6 +248,48 @@
 
         const paletteLinks = () => [...paletteList.querySelectorAll('a')];
 
+        // ---- 這一頁的記錄 (只有 Zone 頁有)：名稱、類型、記錄值、備註 ----
+        const MAX_RECORDS = 20;
+        const recordSearch = document.querySelector('.dns-record-search');
+        const records = [...document.querySelectorAll('tr.record-row')].map(row => {
+            const codes = row.querySelectorAll('td code');
+            const name  = codes.length ? codes[0].textContent.trim() : '';
+            const value = codes.length > 1 ? codes[codes.length - 1].textContent.trim() : '';
+            const tag   = row.querySelector('.dns-tag');
+            const note  = row.querySelector('.dns-note');
+            const type  = tag ? tag.textContent.trim() : '';
+            const noteText = note ? note.textContent.trim() : '';
+            return { row, name, value, type, tagClass: tag ? tag.className : 'dns-tag', note: noteText,
+                     text: `${name} ${type} ${value} ${noteText}`.toLowerCase() };
+        });
+        if (records.length > 0) {
+            paletteInput.placeholder = '搜尋這個 Zone 的記錄，或其他學校、完整域名、IP';
+        }
+
+        // 選了某一筆記錄：關掉視窗，把表格篩成同樣的關鍵字，捲到那一筆並框起來
+        function showRecord(record) {
+            bootstrap.Modal.getOrCreateInstance(paletteEl).hide();
+            const typeFilter = document.querySelector('.dns-type-filter');
+            if (typeFilter && typeFilter.value !== '') {
+                typeFilter.value = '';
+                typeFilter.dispatchEvent(new Event('change'));
+            }
+            recordSearch.value = paletteInput.value.trim();
+            recordSearch.dispatchEvent(new Event('input'));
+            // 關鍵字在表格那邊篩不出這一筆 (例如開著「最近新增」) 就清掉條件，確保看得到
+            if (record.row.classList.contains('d-none')) {
+                const recentButton = document.querySelector('.dns-recent-filter.active');
+                if (recentButton) recentButton.click();
+            }
+            if (record.row.classList.contains('d-none')) {
+                recordSearch.value = '';
+                recordSearch.dispatchEvent(new Event('input'));
+            }
+            record.row.scrollIntoView({ block: 'center' });
+            record.row.classList.add('dns-row-flash');
+            setTimeout(() => record.row.classList.remove('dns-row-flash'), 2500);
+        }
+
         function setPaletteActive(index) {
             const links = paletteLinks();
             if (links.length === 0) return;
@@ -264,6 +310,39 @@
             paletteList.replaceChildren();
             paletteInfo.textContent = '';
 
+            // 這個 Zone 裡符合的記錄排在最前面
+            const matchedRecords = keywords.length === 0 ? [] : records.filter(r => keywords.every(kw => r.text.includes(kw)));
+            if (matchedRecords.length > 0) {
+                addPaletteText('dns-palette-heading', '這個 Zone 的記錄');
+                matchedRecords.slice(0, MAX_RECORDS).forEach(record => {
+                    const link = document.createElement('a');
+                    link.href = '#';
+                    link.className = 'dns-palette-item';
+                    link.addEventListener('click', e => { e.preventDefault(); showRecord(record); });
+
+                    const tag = document.createElement('span');
+                    tag.className = record.tagClass;
+                    tag.textContent = record.type;
+
+                    const name = document.createElement('strong');
+                    name.className = 'font-monospace text-nowrap';
+                    name.textContent = record.name;
+
+                    const value = document.createElement('span');
+                    value.className = 'dns-palette-value font-monospace text-truncate';
+                    value.textContent = record.value;
+
+                    link.append(tag, name, value);
+                    if (record.note) {
+                        const note = document.createElement('span');
+                        note.className = 'small text-muted ms-auto text-nowrap';
+                        note.textContent = record.note;
+                        link.append(note);
+                    }
+                    paletteList.appendChild(link);
+                });
+            }
+
             let found;
             if (keywords.length === 0) {
                 // 還沒打字：列出最近開啟的 Zone
@@ -276,13 +355,17 @@
             } else {
                 const matched = Z.entries.filter(entry => keywords.every(kw => Z.matchKeyword(entry, kw)));
                 found = matched.slice(0, Z.MAX_RESULTS);
-                if (matched.length === 0) {
+                if (matched.length === 0 && matchedRecords.length === 0) {
                     addPaletteText('dns-palette-empty', '找不到符合的資料');
-                } else {
-                    paletteInfo.textContent = matched.length > Z.MAX_RESULTS
-                        ? `顯示前 ${Z.MAX_RESULTS} 筆，共 ${matched.length} 筆`
-                        : `共 ${matched.length} 筆`;
                 }
+                if (matched.length > 0 && matchedRecords.length > 0) {
+                    addPaletteText('dns-palette-heading', '學校與 Zone');
+                }
+                // 右下角的筆數：有記錄時兩種分開寫
+                const zoneCount = matched.length > Z.MAX_RESULTS ? `Zone 前 ${Z.MAX_RESULTS} 筆，共 ${matched.length} 筆` : `Zone ${matched.length} 筆`;
+                const recordCount = matchedRecords.length > MAX_RECORDS ? `記錄前 ${MAX_RECORDS} 筆，共 ${matchedRecords.length} 筆` : `記錄 ${matchedRecords.length} 筆`;
+                paletteInfo.textContent = records.length > 0 ? `${recordCount}．${zoneCount}`
+                    : (matched.length > Z.MAX_RESULTS ? `顯示前 ${Z.MAX_RESULTS} 筆，共 ${matched.length} 筆` : (matched.length > 0 ? `共 ${matched.length} 筆` : ''));
             }
 
             found.forEach(entry => {
@@ -323,7 +406,10 @@
                 setPaletteActive(paletteIndex + (e.key === 'ArrowDown' ? 1 : -1));
             } else if (e.key === 'Enter') {
                 const target = paletteLinks()[paletteIndex];
-                if (target) {
+                if (!target) return;
+                if (target.getAttribute('href') === '#') {
+                    target.click(); // 這個 Zone 的記錄：捲到那一筆
+                } else {
                     Z.remember(target.href);
                     window.location.href = target.href;
                 }
