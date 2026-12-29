@@ -155,6 +155,34 @@
             return groups.map(g => g.padStart(4, '0')).join('');
         }
 
+        // ---- 排序用：完全符合的排最前面 ----
+        // 把幾個欄位的文字拆成一段一段 (以空白分隔，結尾的點不算)，之後用來判斷關鍵字是不是「剛好等於」其中一段
+        function tokensOf(fields) {
+            const tokens = new Set();
+            fields.forEach(field => String(field || '').toLowerCase().split(/\s+/).forEach(token => {
+                if (token) tokens.add(token.replace(/\.$/, ''));
+            }));
+            return tokens;
+        }
+        // 分數越小越前面：每個關鍵字「剛好等於某一段」最好，其次是「某一段以它開頭」，再來才是只出現在中間。
+        // 例如搜 163.23.200.8 時，163.23.200.8 排在 163.23.200.81 前面。
+        function rank(tokens, keywords) {
+            let score = 0;
+            keywords.forEach(kw => {
+                const key = kw.replace(/\.$/, '');
+                if (tokens.has(key)) return;
+                score += [...tokens].some(token => token.startsWith(key)) ? 1 : 10;
+            });
+            return score;
+        }
+        // 依分數排序，同分維持原本的順序
+        function sortByRank(list, keywords, tokensFor) {
+            if (keywords.length === 0) return list;
+            return list.map((item, index) => ({ item, index, score: rank(tokensFor(item), keywords) }))
+                .sort((a, b) => a.score - b.score || a.index - b.index)
+                .map(entry => entry.item);
+        }
+
         const isIpv4 = kw => { const ip = kw.split('.'); return ip.length === 4 && ip.every(o => /^\d+$/.test(o) && Number(o) <= 255); };
 
         // 每個 Zone 一筆：type、label (正解 / IPv4 反解 / IPv6 反解)、zoneName、schoolName、code、href，以及比對用的資料
@@ -169,6 +197,7 @@
                 zone: zoneName.toLowerCase().replace(/\.$/, ''),
                 // 類型標籤也能搜，例如「正解」「IPv6 反解」
                 text: `${zoneName} ${schoolName} (${code}) ${label}`.toLowerCase(),
+                tokens: tokensOf([zoneName, schoolName, code]),
                 ptr4: type === 'ipv4_ptr' ? parsePtr4(zoneName) : null,
                 ptr6: type === 'ipv6_ptr' ? parsePtr6(zoneName) : null,
             };
@@ -255,7 +284,7 @@
             try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
         }
 
-        return { entries, find, matchKeyword, keywordsOf, resultHref, readRecent, remember, clearRecent, MAX_RESULTS: 50 };
+        return { entries, find, matchKeyword, keywordsOf, resultHref, readRecent, remember, clearRecent, tokensOf, rank, sortByRank, MAX_RESULTS: 50 };
     })();
 
     // ---- 快速搜尋視窗 ----
@@ -288,7 +317,9 @@
             const type  = tag ? tag.textContent.trim() : '';
             const noteText = note ? note.textContent.trim() : '';
             return { row, name, value, type, tagClass: tag ? tag.className : 'dns-tag', note: noteText,
-                     text: `${name} ${type} ${value} ${noteText}`.toLowerCase() };
+                     text: `${name} ${type} ${value} ${noteText}`.toLowerCase(),
+                     // 排序只看名稱、類型、記錄值；備註裡剛好提到同樣的字不該排到前面
+                     tokens: Z.tokensOf([name, type, value]) };
         });
         if (records.length > 0) {
             paletteInput.placeholder = '搜尋這個 Zone 的記錄，或其他學校、完整域名、IP';
@@ -339,7 +370,8 @@
             paletteInfo.textContent = '';
 
             // 這個 Zone 裡符合的記錄排在最前面
-            const matchedRecords = keywords.length === 0 ? [] : records.filter(r => keywords.every(kw => r.text.includes(kw)));
+            const matchedRecords = keywords.length === 0 ? []
+                : Z.sortByRank(records.filter(r => keywords.every(kw => r.text.includes(kw))), keywords, r => r.tokens);
             if (matchedRecords.length > 0) {
                 addPaletteText('dns-palette-heading', '這個 Zone 的記錄');
                 matchedRecords.slice(0, MAX_RECORDS).forEach(record => {
@@ -381,7 +413,7 @@
                     addPaletteText('dns-palette-heading', '最近開啟');
                 }
             } else {
-                const matched = Z.entries.filter(entry => keywords.every(kw => Z.matchKeyword(entry, kw)));
+                const matched = Z.sortByRank(Z.entries.filter(entry => keywords.every(kw => Z.matchKeyword(entry, kw))), keywords, entry => entry.tokens);
                 found = matched.slice(0, Z.MAX_RESULTS);
                 if (matched.length === 0 && matchedRecords.length === 0) {
                     addPaletteText('dns-palette-empty', '找不到符合的資料');

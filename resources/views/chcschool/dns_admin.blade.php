@@ -553,7 +553,8 @@
                 matchedCards = [...schoolCards].filter(card => card.querySelector('.dns-zone-item:not(.d-none)') !== null);
                 renderPage();
 
-                renderResults(matched, keywords.length > 0, keywords);
+                // 下拉清單裡完全符合的 Zone / 學校排最前面 (卡片本身維持原順序)
+                renderResults(Z.sortByRank(matched, keywords, item => entryOf.get(item).tokens), keywords.length > 0, keywords);
 
                 searchBox.classList.toggle('has-query', keywords.length > 0);
                 searchCount.textContent = keywords.length > 0 ? `符合 ${matchedCards.length} 校 / ${visibleCount} 個 Zone` : '';

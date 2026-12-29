@@ -71,6 +71,11 @@
                 // 搜尋同時比對顯示文字與 data-sort，輸入 86400 或「1 天」都找得到
                 text: dataCells.map((td, i) => `${cells[i]} ${td.dataset.sort || ''}`).join(' ').toLowerCase(),
                 type: typeColumn >= 0 ? cells[typeColumn].toLowerCase() : '',
+                // 排序用：每一格拆成一段一段，判斷關鍵字是不是剛好等於其中一段
+                // (只取每格的主要內容，也就是 <code> 裡的名稱與記錄值；同一格裡的備註不算，免得備註剛好提到同樣的字就排到前面)
+                tokens: window.DnsZoneSearch
+                    ? window.DnsZoneSearch.tokensOf(dataCells.map((td, i) => { const code = td.querySelector('code'); return code ? code.textContent : cells[i]; }))
+                    : null,
                 // 3 小時內新增的列，伺服器端會加上 table-success
                 recent: row.classList.contains('table-success'),
             };
@@ -159,6 +164,9 @@
             applyFilters();
         });
 
+        // 畫面上目前的排列順序 (搜尋時完全符合的會被移到最上面)
+        let shown = rows.slice();
+
         // ---- 搜尋：同時套用類型下拉、最近新增與關鍵字 ----
         function applyFilters() {
             const selectedType = typeFilter ? typeFilter.value : '';
@@ -173,6 +181,18 @@
                 row.classList.toggle('d-none', !match);
                 if (match) visible++;
             });
+
+            // 有關鍵字時，完全符合的列移到最上面 (例如搜 163.23.200.8，它排在 163.23.200.81 前面)；
+            // 清空關鍵字就回到原本的順序。rows 本身的順序 (欄位排序的結果) 不動，只改畫面上的排列。
+            const Z = window.DnsZoneSearch;
+            const order = (Z && keywords.length > 0)
+                ? Z.sortByRank(rows.filter(r => !r.row.classList.contains('d-none')), keywords, r => r.tokens)
+                      .concat(rows.filter(r => r.row.classList.contains('d-none')))
+                : rows;
+            if (order.some((r, i) => r !== shown[i])) {
+                order.forEach(r => tbody.insertBefore(r.row, emptyRow));
+                shown = order.slice();
+            }
 
             searchCount.textContent = (selectedType || recentOnly || keywords.length > 0) ? `符合 ${visible} / ${rows.length} 筆` : '';
             emptyRow.classList.toggle('d-none', visible !== 0 || rows.length === 0);
@@ -212,6 +232,8 @@
                     rows.sort((a, b) => a.sortKeys[column].localeCompare(b.sortKeys[column], 'en', { numeric: true, sensitivity: 'base' }));
                     if (descending) rows.reverse();
                     rows.forEach(r => tbody.insertBefore(r.row, emptyRow));
+                    shown = rows.slice();
+                    applyFilters();
                 };
                 th.addEventListener('click', sort);
                 th.addEventListener('keydown', e => {
