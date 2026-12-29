@@ -169,6 +169,13 @@
         }
         searchInput.addEventListener('input', applyFilters);
 
+        // 從總頁用完整域名或 IP 搜尋進來時，網址會帶 ?q=，直接篩出那一筆
+        const presetQuery = new URLSearchParams(window.location.search).get('q');
+        if (presetQuery) {
+            searchInput.value = presetQuery;
+            applyFilters();
+        }
+
         // ---- 排序：點欄位標題切換 升冪 / 降冪 ----
         if (rows.length > 1) {
             headers.slice(0, dataColumns).forEach((th, column) => {
