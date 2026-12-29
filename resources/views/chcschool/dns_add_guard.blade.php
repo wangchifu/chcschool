@@ -79,13 +79,16 @@
                 // 通過檢查：停用按鈕，避免連點送出兩次
                 button.disabled = true;
                 button.textContent = '新增中…';
+                // 正常情況頁面會跳轉；15 秒後還在這一頁 (斷線等) 就讓按鈕恢復，可以再試一次
+                setTimeout(restoreButton, 15000);
             });
 
             // 按上一頁回來時把按鈕恢復
-            window.addEventListener('pageshow', function () {
+            function restoreButton() {
                 button.disabled = false;
                 button.textContent = buttonText;
-            });
+            }
+            window.addEventListener('pageshow', restoreButton);
         });
     });
 </script>

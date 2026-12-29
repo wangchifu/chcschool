@@ -13,6 +13,9 @@ class DnsAuditLog
 {
     const FILE = 'app/privacy/dns_audit.log';
 
+    /** 讀取時最多看檔案最後這麼多位元組 (約一萬多筆)；更舊的仍留在檔案裡，只是不顯示 */
+    const READ_LIMIT = 4194304;
+
     /**
      * 記下一筆異動。請在 DNS 更新成功之後呼叫。
      *
@@ -70,7 +73,7 @@ class DnsAuditLog
                 return [];
             }
             $zone  = self::normalizeZone($zone);
-            $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+            $lines = self::tailLines($path);
             for ($i = count($lines) - 1; $i >= 0 && count($entries) < $limit; $i--) {
                 $entry = json_decode($lines[$i], true);
                 if (is_array($entry) && ($entry['zone'] ?? null) === $zone) {
@@ -81,6 +84,26 @@ class DnsAuditLog
             \Log::warning('DNS 異動紀錄讀取失敗: ' . $e->getMessage());
         }
         return $cache[$cacheKey] = $entries;
+    }
+
+    /** 讀出紀錄檔的每一行；檔案超過 READ_LIMIT 時只讀最後一段 (丟掉開頭被切到一半的那行) */
+    private static function tailLines($path)
+    {
+        $size = filesize($path);
+        if ($size === false || $size <= self::READ_LIMIT) {
+            return file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        }
+
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return [];
+        }
+        fseek($handle, -self::READ_LIMIT, SEEK_END);
+        fgets($handle);
+        $content = stream_get_contents($handle);
+        fclose($handle);
+
+        return array_values(array_filter(explode("\n", (string) $content), 'strlen'));
     }
 
     private static function normalizeZone($zone)

@@ -1675,9 +1675,11 @@ class ChcSchoolController extends Controller
                     $type  = trim($data[2]);
                     $value = trim($data[3]);
 
-                    // 若該學校代碼尚未建立，初始化學校結構
-                    if (!isset($schools[$code])) {
-                        $schools[$code] = [
+                    // 以「代碼 + 校名」分組：分校、同址的國中小共用代碼但校名不同，
+                    // 只用代碼分組的話它們的 Zone 會掛在先出現的校名底下，用自己的校名搜尋不到
+                    $key = $code . '|' . $name;
+                    if (!isset($schools[$key])) {
+                        $schools[$key] = [
                             'code'     => $code,
                             'name'     => $name,
                             'ipv4'     => [],
@@ -1687,8 +1689,8 @@ class ChcSchoolController extends Controller
                     }
 
                     // 根據 type 分類塞入對應陣列
-                    if (isset($schools[$code][$type])) {
-                        $schools[$code][$type][] = $value;
+                    if (isset($schools[$key][$type])) {
+                        $schools[$key][$type][] = $value;
                     }
                 }
             }
