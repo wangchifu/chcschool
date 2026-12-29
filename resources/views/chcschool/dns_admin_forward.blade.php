@@ -45,7 +45,7 @@
                         <a href="{{ route('dns_admin') }}" class="btn btn-outline-secondary btn-sm">
                             &larr; 回管理總頁
                         </a>
-                        @include('chcschool.dns_admin_history', ['zone' => $zoneDomain])
+                        @include('chcschool.dns_admin_history', ['zone' => $zoneDomain, 'kind' => 'forward'])
 
                         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addRecordModal">
                             + 新增紀錄
@@ -140,7 +140,7 @@
             </div>
             </div>
             <div class="col-xl-3 d-none d-xl-block">
-                @include('chcschool.dns_admin_history_panel', ['zone' => $zoneDomain])
+                @include('chcschool.dns_admin_history_panel', ['zone' => $zoneDomain, 'kind' => 'forward'])
             </div>
             </div>
         </div>

@@ -1,6 +1,6 @@
 {{--
     Zone 的異動紀錄：按鈕 + 浮動視窗。放在 Zone 頁右上的按鈕區。
-    參數：$zone 目前的 Zone 名稱。需要 $dns_data (用來把學校代碼換成校名)。
+    參數：$zone 目前的 Zone 名稱；$kind 頁面種類 forward / ptr / ptr6。需要 $dns_data (用來把學校代碼換成校名)。
     紀錄來源見 App\Support\DnsAuditLog；只有啟用這項功能之後的新增、刪除才會出現。
 --}}
 @php
@@ -38,6 +38,7 @@
                                 <th>類型</th>
                                 <th>記錄值</th>
                                 <th class="text-nowrap">操作者</th>
+                                <th class="text-center text-nowrap">操作</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -69,6 +70,9 @@
                                             {{ ($entry['side'] ?? '') === 'admin' ? '縣網管理員' : ($historySchools[$entry['code'] ?? ''] ?? ($entry['code'] ?? '')) }}
                                         </div>
                                     </td>
+                                    <td class="text-center text-nowrap">
+                                        @include('chcschool.dns_admin_history_actions', ['entry' => $entry, 'kind' => $kind, 'zone' => $zone])
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -96,7 +100,56 @@
             padding: .75rem 1rem; border-bottom: 1px solid #e5e7eb;
         }
         .dns-history-table td { display: block; padding: 0 !important; border: 0; }
-        .dns-history-table td:nth-child(1), .dns-history-table td:nth-child(6) { grid-column: 1 / -1; }
+        .dns-history-table td:nth-child(1), .dns-history-table td:nth-child(6), .dns-history-table td:nth-child(7) { grid-column: 1 / -1; text-align: left !important; }
         .dns-history-table td:nth-child(6) > div { display: inline; margin-right: .4rem; }
     }
 </style>
+
+<script>
+    // 最近異動的「測試」與「刪除」：右側欄和視窗裡的按鈕共用
+    document.addEventListener('DOMContentLoaded', function () {
+        const historyModal = document.getElementById('dnsHistoryModal');
+        const normalize = text => (text || '').trim().toLowerCase().replace(/\.$/, '');
+
+        // 視窗開著時先關掉它，再做後面的事 (避免兩個視窗疊在一起)
+        function afterHistoryClosed(action) {
+            if (!historyModal.classList.contains('show')) return action();
+            historyModal.addEventListener('hidden.bs.modal', action, { once: true });
+            bootstrap.Modal.getOrCreateInstance(historyModal).hide();
+        }
+
+        // 測試：視窗裡的測試鈕要等視窗關掉後，再交給該頁原本的測試功能
+        historyModal.addEventListener('click', function (e) {
+            const button = e.target.closest('.btn-test-dns');
+            if (!button || button.dataset.replay) return;
+            e.stopPropagation();
+            afterHistoryClosed(() => {
+                button.dataset.replay = '1';
+                button.click();
+                delete button.dataset.replay;
+            });
+        }, true);
+
+        // 刪除：對回表格上同一筆記錄的刪除表單，送出時會跳出原本的刪除確認視窗
+        const forms = [...document.querySelectorAll('form.dns-delete-form')];
+        document.querySelectorAll('.dns-history-delete-btn').forEach(function (button) {
+            const { name, type, value } = button.dataset;
+            const form = forms.find(f =>
+                (normalize(f.dataset.name) === normalize(name) || normalize(f.dataset.full) === normalize(name))
+                && (f.dataset.type || '').toUpperCase() === (type || '').toUpperCase()
+                && normalize(f.dataset.value) === normalize(value));
+
+            if (!form) {
+                // 這筆新增的記錄現在已經不在 Zone 裡 (之後被刪掉或改掉了)
+                const gone = document.createElement('span');
+                gone.className = 'small text-muted';
+                gone.textContent = '已不存在';
+                gone.title = '這筆記錄目前不在這個 Zone 裡';
+                button.replaceWith(gone);
+                return;
+            }
+            button.addEventListener('click', () => afterHistoryClosed(() =>
+                form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))));
+        });
+    });
+</script>

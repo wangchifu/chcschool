@@ -47,7 +47,7 @@
                             &larr; 回管理總頁
                         </a>
 
-                        @include('chcschool.dns_admin_history', ['zone' => $ptrZoneDomain])
+                        @include('chcschool.dns_admin_history', ['zone' => $ptrZoneDomain, 'kind' => 'ptr6'])
 
                         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addPtr6RecordModal">
                             + 新增 IPv6 PTR 紀錄
@@ -125,7 +125,7 @@
             </div>
             </div>
             <div class="col-xl-3 d-none d-xl-block">
-                @include('chcschool.dns_admin_history_panel', ['zone' => $ptrZoneDomain])
+                @include('chcschool.dns_admin_history_panel', ['zone' => $ptrZoneDomain, 'kind' => 'ptr6'])
             </div>
             </div>
         </div>

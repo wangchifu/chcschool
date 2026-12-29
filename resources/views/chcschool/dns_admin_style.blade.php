@@ -91,6 +91,8 @@
         display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
     }
     .dns-history-meta { margin-top: .15rem; color: #6b7280; font-size: .75rem; }
+    .dns-history-actions { display: inline-flex; gap: .3rem; flex-shrink: 0; align-items: center; }
+    .dns-history-panel .dns-history-actions .btn { --bs-btn-padding-y: .1rem; --bs-btn-padding-x: .45rem; --bs-btn-font-size: .75rem; }
 
     /* 備註：小字加左側細線，不用圖示 */
     .dns-admin .dns-note, .dns-history-table .dns-note {
