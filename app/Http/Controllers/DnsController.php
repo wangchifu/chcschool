@@ -181,6 +181,7 @@ class DnsController extends Controller
             $rr = \App\Support\DnsRecordRules::buildRecord($fqdn, $ttlSeconds, $type, $value, $checked['text']);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $this->zoneDomain, $rr, $saveKey, $note);
 
             // 寫入持久化 Cache (僅保留 3 小時內的紀錄)
             $recentAdded = Cache::get('recent_dns_records', []);
@@ -276,6 +277,7 @@ class DnsController extends Controller
             }
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $this->zoneDomain, $rr, $name);
 
             // 💡 刪除 BIND9 紀錄成功後，同步刪除 MySQL forward 資料表中的備註
             // 只清「這一筆」的備註 (比對方式與列表顯示備註時相同：不分大小寫、忽略結尾的點)
@@ -593,6 +595,7 @@ class DnsController extends Controller
             $rr = \Net_DNS2_RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $ptrZoneDomain, $rr, $fullIp ?? null, $request->input('note'));
 
             // 💡 2. 讀取 PTR 快取並進行超過 3 小時 (10800 秒) 的舊資料清理
             $recentAdded = Cache::get('recent_ptr_records', []);
@@ -693,6 +696,7 @@ class DnsController extends Controller
             $rr = Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $ptrZoneDomain, $rr, $fullIp ?? null);
 
             // 刪除成功後，同步清除可能存在的 3 小時高亮 Cache
             $recentAdded = Cache::get('recent_ptr_records', []);
@@ -868,6 +872,7 @@ class DnsController extends Controller
             $rr = \Net_DNS2_RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $ptrZoneDomain, $rr, null, $request->input('note'));
 
             // 快取的讀取、過濾舊資料與更新寫回 (統一為小寫名稱)
             $rawName = strtolower(rtrim($ptrFqdn, '.'));
@@ -944,6 +949,7 @@ class DnsController extends Controller
             $rr = Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $ptrZoneDomain, $rr);
 
             $recentAdded = Cache::get('recent_ptr6_records', []);
             if (isset($recentAdded[$cleanRawFqdn])) {

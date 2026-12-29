@@ -1,9 +1,9 @@
 {{--
-    記錄表格工具列：關鍵字搜尋、類型下拉 (選用)、點欄位標題排序。
+    記錄表格工具列：關鍵字搜尋、類型下拉 (選用)、只看最近新增、點欄位標題排序。
     放在記錄表格的 .table-responsive 正上方；表格的資料列需加上 class="record-row"。
     參數：$placeholder 搜尋框提示文字；$withType 是否顯示類型下拉 (預設 false)
 --}}
-<div class="dns-table-tools p-2 border-bottom bg-white">
+<div class="dns-table-tools p-2 border-bottom bg-white d-flex gap-2">
     <div class="input-group input-group-sm">
         @if($withType ?? false)
             {{-- 選項由下方 JS 依此 Zone 實際有的類型產生 --}}
@@ -16,6 +16,12 @@
                placeholder="{{ $placeholder ?? '搜尋記錄（可用空白分隔多個關鍵字）' }}" aria-label="搜尋記錄">
         <span class="input-group-text bg-white text-muted dns-record-count"></span>
     </div>
+    {{-- 只列出 3 小時內新增的記錄 (表格中綠色、帶「新增」標籤的列)；筆數由下方 JS 填入 --}}
+    <button type="button" class="btn btn-sm btn-outline-success text-nowrap dns-recent-filter" aria-pressed="false">
+        <i class="bi bi-clock-history"></i>
+        <span class="d-none d-sm-inline ms-1">最近新增</span>
+        <span class="badge bg-success ms-1 dns-recent-count">0</span>
+    </button>
 </div>
 
 <style>
@@ -33,6 +39,8 @@
         const searchInput = tools.querySelector('.dns-record-search');
         const searchCount = tools.querySelector('.dns-record-count');
         const typeFilter  = tools.querySelector('.dns-type-filter');
+        const recentButton = tools.querySelector('.dns-recent-filter');
+        let recentOnly = false;
         const headers     = [...table.tHead.rows[0].cells];
         const dataColumns = headers.length - 1; // 最後一欄是「操作」，不搜尋也不排序
         const typeColumn  = headers.findIndex(th => th.textContent.includes('類型'));
@@ -53,6 +61,8 @@
                 // 搜尋同時比對顯示文字與 data-sort，輸入 86400 或「1 天」都找得到
                 text: dataCells.map((td, i) => `${cells[i]} ${td.dataset.sort || ''}`).join(' ').toLowerCase(),
                 type: typeColumn >= 0 ? cells[typeColumn].toLowerCase() : '',
+                // 3 小時內新增的列，伺服器端會加上 table-success
+                recent: row.classList.contains('table-success'),
             };
         });
 
@@ -127,21 +137,34 @@
             typeFilter.addEventListener('change', applyFilters);
         }
 
-        // ---- 搜尋：同時套用類型下拉與關鍵字 ----
+        // ---- 最近新增：按一下只看 3 小時內新增的記錄，再按一下恢復 ----
+        const recentTotal = rows.filter(r => r.recent).length;
+        recentButton.querySelector('.dns-recent-count').textContent = recentTotal;
+        recentButton.disabled = recentTotal === 0;
+        recentButton.title = recentTotal === 0 ? '3 小時內沒有新增的記錄' : '只顯示 3 小時內新增的記錄';
+        recentButton.addEventListener('click', () => {
+            recentOnly = !recentOnly;
+            recentButton.classList.toggle('active', recentOnly);
+            recentButton.setAttribute('aria-pressed', recentOnly);
+            applyFilters();
+        });
+
+        // ---- 搜尋：同時套用類型下拉、最近新增與關鍵字 ----
         function applyFilters() {
             const selectedType = typeFilter ? typeFilter.value : '';
             const keywords = searchInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
             let visible = 0;
 
-            rows.forEach(({ row, text, type }) => {
+            rows.forEach(({ row, text, type, recent }) => {
                 // 關鍵字剛好是記錄類型 (a、mx…) 時只比對類型欄，避免 "a" 比中所有記錄
                 const match = (!selectedType || type === selectedType)
+                    && (!recentOnly || recent)
                     && keywords.every(kw => kw === type || (!typeNames.has(kw) && text.includes(kw)));
                 row.classList.toggle('d-none', !match);
                 if (match) visible++;
             });
 
-            searchCount.textContent = (selectedType || keywords.length > 0) ? `符合 ${visible} / ${rows.length} 筆` : '';
+            searchCount.textContent = (selectedType || recentOnly || keywords.length > 0) ? `符合 ${visible} / ${rows.length} 筆` : '';
             emptyRow.classList.toggle('d-none', visible !== 0 || rows.length === 0);
         }
         searchInput.addEventListener('input', applyFilters);

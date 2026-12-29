@@ -40,6 +40,8 @@
                             &larr; 回管理總頁
                         </a>
 
+                        @include('chcschool.dns_admin_history', ['zone' => $ptrZoneDomain])
+
                         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addPtrRecordModal">
                             + 新增 PTR 紀錄
                         </button>

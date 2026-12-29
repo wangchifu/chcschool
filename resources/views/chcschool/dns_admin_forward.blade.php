@@ -39,6 +39,8 @@
                         <a href="{{ route('dns_admin') }}" class="btn btn-outline-secondary btn-sm">
                             &larr; 回管理總頁
                         </a>
+                        @include('chcschool.dns_admin_history', ['zone' => $zoneDomain])
+
                         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addRecordModal">
                             + 新增紀錄
                         </button>

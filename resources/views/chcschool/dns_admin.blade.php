@@ -53,8 +53,9 @@
                            placeholder="搜尋學校名稱、代碼、Domain 或 IP（例如：163.23.93、163.23.93.100、2001:288:5860）"
                            aria-label="搜尋學校或 Domain">
                     <span class="input-group-text bg-white text-muted small" id="dns-search-count"></span>
-                    <span class="input-group-text bg-white d-none d-md-flex" title="按 / 跳到搜尋框，↑↓ 選擇結果，Enter 進入"><kbd>/</kbd></span>
                 </div>
+                    <!-- 快速鍵提示：搜尋框內右側的小鍵帽，游標進入或有輸入時隱藏 -->
+                    <kbd class="dns-key-hint d-none d-md-inline-block" title="按 / 跳到搜尋框，↑↓ 選擇結果，Enter 進入" aria-hidden="true">/</kbd>
                     <!-- 搜尋結果下拉清單：點選即可進入該 Zone -->
                     <div id="dns-search-results" class="list-group position-absolute w-100 shadow d-none"
                          style="z-index: 1050; max-height: 360px; overflow-y: auto;"></div>
@@ -179,6 +180,23 @@
         @media (min-width: 768px) and (min-height: 640px) {
             #dns-toolbar { position: sticky; top: .5rem; z-index: 1020; }
             #dns-card-container { scroll-margin-top: 9rem; }
+        }
+
+        /* 搜尋框內的快速鍵提示：淡色小鍵帽，不搶視線 */
+        .dns-key-hint {
+            position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); z-index: 6;
+            min-width: 1.4rem; padding: .05rem .35rem;
+            border: 1px solid #d1d5db; border-radius: .3rem;
+            background: #f9fafb; color: #6b7280;
+            font-size: .75rem; line-height: 1.4; text-align: center;
+            pointer-events: none;
+        }
+        #dns-search-box:focus-within .dns-key-hint,
+        #dns-search-box.has-query .dns-key-hint { display: none !important; }
+        /* 沒有搜尋時不顯示空的筆數格，搜尋框右側維持圓角 */
+        #dns-search-count:empty { display: none; }
+        #dns-search-box:not(.has-query) #dns-search-input {
+            border-top-right-radius: var(--bs-border-radius); border-bottom-right-radius: var(--bs-border-radius);
         }
 
         /* 搜尋結果：鍵盤選到的那一筆 */
@@ -632,6 +650,7 @@
 
                 renderResults(matched, keywords.length > 0);
 
+                searchBox.classList.toggle('has-query', keywords.length > 0);
                 searchCount.textContent = keywords.length > 0 ? `符合 ${matchedCards.length} 校 / ${visibleCount} 個 Zone` : '';
                 noDataAlert.textContent = keywords.length > 0
                     ? '找不到符合搜尋條件的資料。'

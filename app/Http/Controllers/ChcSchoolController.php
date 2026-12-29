@@ -837,6 +837,7 @@ class ChcSchoolController extends Controller
             $rr = \App\Support\DnsRecordRules::buildRecord($fqdn, $ttlSeconds, $type, $value, $checked['text']);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $this->zoneDomain, $rr, $saveKey, $note);
 
             // 寫入持久化 Cache (僅保留 3 小時內的紀錄)
             $recentAdded = Cache::get('recent_dns_records', []);
@@ -929,6 +930,7 @@ class ChcSchoolController extends Controller
             }
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $this->zoneDomain, $rr, $name);
 
             // 💡 刪除 BIND9 紀錄成功後，同步刪除 MySQL forward 資料表中的備註
             // 只清「這一筆」的備註：同名同類型的其他記錄 (例如 @ 的其他 MX) 各有備註，不能一起刪
@@ -1236,6 +1238,7 @@ class ChcSchoolController extends Controller
             $rr = \Net_DNS2_RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $ptrZoneDomain, $rr, $fullIp ?? null, $request->input('note'));
 
             // 💡 2. 讀取 PTR 快取並進行超過 3 小時 (10800 秒) 的舊資料清理
             $recentAdded = Cache::get('recent_ptr_records', []);
@@ -1330,6 +1333,7 @@ class ChcSchoolController extends Controller
             $rr = Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $ptrZoneDomain, $rr, $fullIp ?? null);
 
             // 刪除成功後，同步清除可能存在的 3 小時高亮 Cache
             $recentAdded = Cache::get('recent_ptr_records', []);
@@ -1496,6 +1500,7 @@ class ChcSchoolController extends Controller
             $rr = \Net_DNS2_RR::fromString($rrString);
             $updater->add($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('add', $ptrZoneDomain, $rr, null, $request->input('note'));
 
             // 快取的讀取與更新
             $rawName = strtolower(rtrim($ptrFqdn, '.'));
@@ -1566,6 +1571,7 @@ class ChcSchoolController extends Controller
             $rr = Net_DNS2_RR::fromString($rrString);
             $updater->delete($rr);
             $updater->update();
+            \App\Support\DnsAuditLog::record('delete', $ptrZoneDomain, $rr);
 
             $recentAdded = Cache::get('recent_ptr6_records', []);
             if (isset($recentAdded[$rawFqdn])) {
