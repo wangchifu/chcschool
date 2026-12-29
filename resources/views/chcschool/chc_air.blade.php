@@ -35,6 +35,19 @@ if(file_exists($save_path.$chk_file)){
   $html = curl_exec($ch);
   curl_close($ch);
   $data = json_decode($html);
+
+  // API 維護或故障時回傳的不是測站清單，而是錯誤訊息 (例如 {"success":false,"s_message":"系統維護中"})，
+  // 甚至是一段 HTML。只留下確實是測站資料的項目；一筆都沒有就當成沒拿到，改用下面的快取。
+  $air_rows = [];
+  if (is_array($data) || is_object($data)) {
+      foreach ($data as $air_row) {
+          if (is_object($air_row) && isset($air_row->sitename) && property_exists($air_row, 'aqi')
+              && property_exists($air_row, 'status') && isset($air_row->publishtime) && property_exists($air_row, 'county')) {
+              $air_rows[] = $air_row;
+          }
+      }
+  }
+  $data = $air_rows;
  
 
   if(file_exists($save_path.date('Ymd').".txt")){
@@ -48,7 +61,7 @@ if(file_exists($save_path.$chk_file)){
     fwrite($file_count,$count);
     fclose($file_count);
   }
-  if(!isset($data)){
+  if(empty($data)){
     $data = [];    
     $air_data=[];
   }else{
