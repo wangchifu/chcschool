@@ -579,8 +579,17 @@ class DnsController extends Controller
             return $denied;
         }
 
-        // 2. 指向域名處理 (末端補點)
-        $targetDomain = rtrim($domain, '.') . '.';
+        // 最後一碼必須落在這個 Zone 的網段內 (切割網段例如 64-26 只有 64~127)
+        list($ipMin, $ipMax) = \App\Support\DnsRecordRules::ptrLastOctetRange($ptrZoneDomain);
+        if ($ipLast < $ipMin || $ipLast > $ipMax) {
+            return redirect()->back()->withInput()->with('error', "新增失敗：這個網段的最後一碼只能填 {$ipMin}–{$ipMax}");
+        }
+
+        // 2. 指向域名處理 (末端補點)；不是完整域名就不送到 DNS 伺服器
+        $targetDomain = \App\Support\DnsRecordRules::ptrTarget($domain);
+        if ($targetDomain === null) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：指向域名必須是完整域名，例如 pc1.chc.edu.tw.');
+        }
 
         // 3. 組裝 PTR RR 字串 (例: "10.200.23.163.in-addr.arpa. 86400 IN PTR pc1.chc.edu.tw.")
         $rrString = "{$ptrFqdn} {$ttlSeconds} IN PTR {$targetDomain}";
@@ -633,7 +642,7 @@ class DnsController extends Controller
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr', ['networkSubnet' => $networkSubnet])
-                            ->with('error', "新增 PTR 失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
+                            ->withInput()->with('error', "新增 PTR 失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
         }
     }
 
@@ -707,13 +716,8 @@ class DnsController extends Controller
 
             // 💡 2. 同步刪除 MySQL ptr 資料表中的備註紀錄
             if ($this->pdo) {
-                $sql = "DELETE FROM ptr WHERE zone = :zone AND ip = :ip";
-                
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([
-                    ':zone' => $ptrZoneDomain,
-                    ':ip'   => $fullIp,
-                ]);
+                // 只清被刪的那一筆的備註：同一個 IP 的其他反解各有備註，不能一起刪
+                \App\Support\DnsRecordRules::deletePtrNote($this->pdo, 'ptr', $ptrZoneDomain, $fullIp, $domain);
             }
 
             return redirect()->back()->with('success', "成功刪除 PTR 反解紀錄：{$fullIp}");
@@ -844,7 +848,10 @@ class DnsController extends Controller
             return $denied;
         }
         $ttlSeconds    = $this->convertTtlToSeconds($ttlOption);
-        $targetDomain  = rtrim($domain, '.') . '.';
+        $targetDomain  = \App\Support\DnsRecordRules::ptrTarget($domain);
+        if ($targetDomain === null) {
+            return redirect()->back()->withInput()->with('error', '新增失敗：指向域名必須是完整域名，例如 host.example.com.');
+        }
 
         // 處理 host_part
         if (filter_var($hostPart, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
@@ -854,7 +861,7 @@ class DnsController extends Controller
             
             // 兩邊都是小寫，str_ends_with 就能精準比對 (解決 A 與 a 不相符的問題)
             if (!str_ends_with($cleanPtrFqdn, $ptrZoneDomain)) {
-                return redirect()->back()->with('error', "新增失敗：輸入的 IPv6 位址與目前的 Zone 網段 ({$ptrZoneDomain}) 不符！");
+                return redirect()->back()->withInput()->with('error', "新增失敗：輸入的 IPv6 位址與目前的 Zone 網段 ({$ptrZoneDomain}) 不符！");
             }
         } else {
             $cleanHost = strtolower(rtrim($hostPart, '.'));
@@ -911,7 +918,7 @@ class DnsController extends Controller
             $extraMsg = $rcodeName ? " (錯誤碼: {$rcodeName})" : '';
 
             return redirect()->route('dns.ptr6', ['networkSubnet' => $networkSubnet])
-                            ->with('error', "新增失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
+                            ->withInput()->with('error', "新增失敗: " . \App\Support\DnsRecordRules::errorText($e) . $extraMsg);
         }        
     }
 
@@ -959,13 +966,8 @@ class DnsController extends Controller
 
             // 💡 同步刪除 MySQL ptr6 資料表中的備註紀錄 (統一轉小寫比對)
             if ($this->pdo) {
-                $sql = "DELETE FROM ptr6 WHERE LOWER(zone) = :zone AND LOWER(ip) = :ip";
-                
-                $stmt = $this->pdo->prepare($sql);
-                $stmt->execute([
-                    ':zone' => $ptrZoneDomain,
-                    ':ip'   => $cleanRawFqdn,
-                ]);
+                // 只清被刪的那一筆的備註：同一個位址的其他反解各有備註，不能一起刪
+                \App\Support\DnsRecordRules::deletePtrNote($this->pdo, 'ptr6', $ptrZoneDomain, $cleanRawFqdn, $domain);
             }
 
             return redirect()->back()->with('success', "成功刪除 IPv6 PTR 反解紀錄！");

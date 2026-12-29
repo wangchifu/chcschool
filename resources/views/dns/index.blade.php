@@ -9,6 +9,15 @@
             </div>
         @endif
 
+        @if($errors->any())
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @foreach($errors->all() as $message)
+                    <div>{{ $message }}</div>
+                @endforeach
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        @endif
+
         @if(session('error') || $error)
             <div class="alert alert-danger alert-dismissible fade show" role="alert">
                 {{ session('error') ?? $error }}
@@ -102,7 +111,7 @@
                                                 <button class="btn btn-secondary btn-sm" disabled title="根網域 NS 記錄保護中，不可刪除">保護中</button>
                                             @else
                                                 <!-- 刪除表單按鈕 -->
-                                                <form action="{{ route('dns.destroy') }}" method="POST" onsubmit="return confirm('確定要刪除 {{ $record['name'] }} 嗎？');">
+                                                <form action="{{ route('dns.destroy') }}" method="POST" class="dns-delete-form" data-name="{{ $record['name'] }}" data-type="{{ $record['type'] }}" data-value="{{ $record['value'] }}" data-note="{{ $record['note'] ?? '' }}">
                                                     @csrf
                                                     @method('DELETE')
                                                     
@@ -141,13 +150,15 @@
                 </div>
                 <form action="{{ route('dns.store') }}" method="POST">
                     @csrf
+                    {{-- 標記這是新增表單：失敗退回時據此重開視窗 --}}
+                    <input type="hidden" name="_form" value="add">
                     <input type="hidden" name="zoneDomain" value="{{ $zoneDomain }}">
                     <div class="modal-body">
                         <!-- 主機名稱 -->
                         <div class="mb-3">
                             <label for="name" class="form-label font-weight-bold">主機名稱 (Name)</label>
                             <div class="input-group">
-                                <input type="text" class="form-control" id="name" name="name" placeholder="例如: pc1" required>
+                                <input type="text" class="form-control" id="name" name="name" value="{{ old('name') }}" placeholder="例如: pc1" required>
                                 <span class="input-group-text">.{{ $zoneDomain }}</span>
                             </div>
                             <div class="form-text">只需填寫名稱，系統會自動補上 <code>.{{ $zoneDomain }}</code></div>
@@ -157,13 +168,13 @@
                         <div class="mb-3">
                             <label for="type" class="form-label font-weight-bold">記錄類型 (Type)</label>
                             <select class="form-select" id="type" name="type" required>
-                                <option value="A" selected>A (IPv4 位址)</option>
-                                <option value="AAAA">AAAA (IPv6 位址)</option>
-                                <option value="CNAME">CNAME (別名)</option>
-                                <option value="TXT">TXT (文字記錄)</option>
-                                <option value="MX">MX (郵件伺服器 - 優先權固定 20)</option>
-                                <option value="SRV">SRV (服務紀錄)</option>
-                                <option value="CAA">CAA (憑證授權)</option>
+                                <option value="A" {{ old('type', 'A') === 'A' ? 'selected' : '' }}>A (IPv4 位址)</option>
+                                <option value="AAAA" {{ old('type', 'A') === 'AAAA' ? 'selected' : '' }}>AAAA (IPv6 位址)</option>
+                                <option value="CNAME" {{ old('type', 'A') === 'CNAME' ? 'selected' : '' }}>CNAME (別名)</option>
+                                <option value="TXT" {{ old('type', 'A') === 'TXT' ? 'selected' : '' }}>TXT (文字記錄)</option>
+                                <option value="MX" {{ old('type', 'A') === 'MX' ? 'selected' : '' }}>MX (郵件伺服器)</option>
+                                <option value="SRV" {{ old('type', 'A') === 'SRV' ? 'selected' : '' }}>SRV (服務紀錄)</option>
+                                <option value="CAA" {{ old('type', 'A') === 'CAA' ? 'selected' : '' }}>CAA (憑證授權)</option>
                             </select>
                         </div>
 
@@ -171,27 +182,28 @@
                         <div class="mb-3">
                             <label for="ttl_option" class="form-label font-weight-bold">快取時間 (TTL)</label>
                             <select class="form-select" id="ttl_option" name="ttl_option" required>
-                                <option value="1s">1 秒</option>
-                                <option value="1h">1 小時</option>
-                                <option value="3h">3 小時</option>
-                                <option value="6h">6 小時</option>
-                                <option value="12h">12 小時</option>
-                                <option value="1d" selected>1 天 (預設)</option>
-                                <option value="1w">1 週</option>
-                                <option value="1m">1 個月 (30天)</option>
+                                <option value="1s" {{ old('ttl_option', '1d') === '1s' ? 'selected' : '' }}>1 秒</option>
+                                <option value="1h" {{ old('ttl_option', '1d') === '1h' ? 'selected' : '' }}>1 小時</option>
+                                <option value="3h" {{ old('ttl_option', '1d') === '3h' ? 'selected' : '' }}>3 小時</option>
+                                <option value="6h" {{ old('ttl_option', '1d') === '6h' ? 'selected' : '' }}>6 小時</option>
+                                <option value="12h" {{ old('ttl_option', '1d') === '12h' ? 'selected' : '' }}>12 小時</option>
+                                <option value="1d" {{ old('ttl_option', '1d') === '1d' ? 'selected' : '' }}>1 天 (預設)</option>
+                                <option value="1w" {{ old('ttl_option', '1d') === '1w' ? 'selected' : '' }}>1 週</option>
+                                <option value="1m" {{ old('ttl_option', '1d') === '1m' ? 'selected' : '' }}>1 個月 (30天)</option>
                             </select>
                         </div>
 
                         <!-- 記錄值 / IP -->
                         <div class="mb-3">
                             <label for="value" class="form-label font-weight-bold">記錄值 (Value / IP)</label>
-                            <input type="text" class="form-control" id="value" name="value" placeholder="例如: 163.23.200.10 或 mail.chc.edu.tw." required>
+                            <input type="text" class="form-control" id="value" name="value" value="{{ old('value') }}" placeholder="例如: 163.23.200.10" required>
+                            <div class="form-text" id="value-help">IPv4 位址</div>
                         </div>
 
                         <!-- 備註 (選填) -->
                         <div class="mb-3">
                             <label for="note" class="form-label font-weight-bold">備註 (Note)</label>
-                            <input type="text" class="form-control" id="note" name="note">
+                            <input type="text" class="form-control" id="note" name="note" value="{{ old('note') }}" maxlength="255">
                             <div class="form-text">可填寫此筆紀錄的用途說明，方便日後管理</div>
                         </div>
                     </div>
@@ -234,6 +246,13 @@
     </div>
 
     <!-- Bootstrap & JavaScript 邏輯 -->
+    {{-- 刪除確認視窗 --}}
+    @include('chcschool.dns_delete_confirm', ['zone' => $zoneDomain])
+    {{-- 新增表單防呆：防連點、重複提醒 --}}
+    @include('chcschool.dns_add_guard')
+    {{-- 新增表單的格式檢查 --}}
+    @include('chcschool.dns_forward_add_check')
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {

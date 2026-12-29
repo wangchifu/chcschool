@@ -9,6 +9,15 @@
             </div>
         @endif
 
+        @if($errors->any())
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @foreach($errors->all() as $message)
+                    <div>{{ $message }}</div>
+                @endforeach
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        @endif
+
         @if(session('error') || $error)
             <div class="alert alert-danger alert-dismissible fade show" role="alert">
                 {{ session('error') ?? $error }}
@@ -92,7 +101,7 @@
                                             </button>
 
                                             <!-- 刪除表單按鈕 -->
-                                            <form action="{{ route('dns.ptr6.destroy') }}" method="POST" onsubmit="return confirm('確定要刪除這筆 IPv6 反解紀錄嗎？');">
+                                            <form action="{{ route('dns.ptr6.destroy') }}" method="POST" class="dns-delete-form" data-name="{{ $record['host_part'] }}" data-full="{{ $record['raw_fqdn'] }}" data-type="PTR" data-value="{{ $record['domain'] }}" data-note="{{ $record['note'] ?? '' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <input type="hidden" name="network_subnet" value="{{ $networkSubnet }}">
@@ -127,38 +136,40 @@
                 </div>
                 <form action="{{ route('dns.ptr6.store') }}" method="POST">
                     @csrf
+                    {{-- 標記這是新增表單：失敗退回時據此重開視窗 --}}
+                    <input type="hidden" name="_form" value="add">
                     <input type="hidden" name="network_subnet" value="{{ $networkSubnet }}">
 
                     <div class="modal-body">
                         <div class="mb-3">
                             <label for="host_part" class="form-label font-weight-bold">記錄名稱 (IPv6 位址或前綴) *</label>
-                            <input type="text" class="form-control" id="host_part" name="host_part" placeholder="例如: 2001:288:5860::1 或 1.0.0.0" required>
+                            <input type="text" class="form-control" id="host_part" name="host_part" value="{{ old('host_part') }}" placeholder="例如: 2001:288:5860::1 或 1.0.0.0" required>
                             <div class="form-text">支援填入標準完整 IPv6 位址（例如：<code>2001:288:5860::1</code>）或 Nibble 前綴（例如：<code>1.0.0.0</code>）</div>
                         </div>
 
                         <div class="mb-3">
                             <label for="ttl_option" class="form-label font-weight-bold">有效時間 (TTL) *</label>
                             <select class="form-select" id="ttl_option" name="ttl_option" required>
-                                <option value="1s">1 秒</option>
-                                <option value="1h">1 小時</option>
-                                <option value="3h">3 小時</option>
-                                <option value="6h">6 小時</option>
-                                <option value="12h">12 小時</option>
-                                <option value="1d" selected>1 天 (預設)</option>
-                                <option value="1w">1 週</option>
-                                <option value="1m">1 個月 (30天)</option>
+                                <option value="1s" {{ old('ttl_option', '1d') === '1s' ? 'selected' : '' }}>1 秒</option>
+                                <option value="1h" {{ old('ttl_option', '1d') === '1h' ? 'selected' : '' }}>1 小時</option>
+                                <option value="3h" {{ old('ttl_option', '1d') === '3h' ? 'selected' : '' }}>3 小時</option>
+                                <option value="6h" {{ old('ttl_option', '1d') === '6h' ? 'selected' : '' }}>6 小時</option>
+                                <option value="12h" {{ old('ttl_option', '1d') === '12h' ? 'selected' : '' }}>12 小時</option>
+                                <option value="1d" {{ old('ttl_option', '1d') === '1d' ? 'selected' : '' }}>1 天 (預設)</option>
+                                <option value="1w" {{ old('ttl_option', '1d') === '1w' ? 'selected' : '' }}>1 週</option>
+                                <option value="1m" {{ old('ttl_option', '1d') === '1m' ? 'selected' : '' }}>1 個月 (30天)</option>
                             </select>
                         </div>
 
                         <div class="mb-3">
                             <label for="domain" class="form-label font-weight-bold">記錄資料 (指向域名) *</label>
-                            <input type="text" class="form-control" id="domain" name="domain" placeholder="例如: host.example.com." required>
+                            <input type="text" class="form-control" id="domain" name="domain" value="{{ old('domain') }}" placeholder="例如: host.example.com." required>
                             <div class="form-text">請輸入完整域名，末端建議加上點號（例如：<code>host.example.com.</code>）</div>
                         </div>
                         <!-- 備註 (選填) -->
                         <div class="mb-3">
                             <label for="note" class="form-label font-weight-bold">備註 (Note)</label>
-                            <input type="text" class="form-control" id="note" name="note">
+                            <input type="text" class="form-control" id="note" name="note" value="{{ old('note') }}" maxlength="255">
                             <div class="form-text">可填寫此筆紀錄的用途說明，方便日後管理</div>
                         </div>
                     </div>
@@ -197,8 +208,31 @@
         </div>
     </div>
 
+    {{-- 刪除確認視窗 --}}
+    @include('chcschool.dns_delete_confirm', ['zone' => $ptrZoneDomain])
+    {{-- 新增表單防呆：防連點、重複提醒 --}}
+    @include('chcschool.dns_add_guard')
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+            // 新增失敗被退回時，重新打開視窗並保留剛才填的內容
+            @if((session('error') || $errors->any()) && old('_form') === 'add')
+                document.addEventListener('DOMContentLoaded', function () {
+                    new bootstrap.Modal(document.getElementById('addPtr6RecordModal')).show();
+                });
+            @endif
+
+            // 指向域名先在瀏覽器檢查一次格式 (伺服器端仍會再檢查)
+            document.addEventListener('DOMContentLoaded', function () {
+                const domainInput = document.querySelector('#addPtr6RecordModal #domain');
+                const label = '[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?';
+                const fqdn = new RegExp(`^${label}(\\.${label})+\\.?$`, 'i');
+                const check = () => domainInput.setCustomValidity(
+                    domainInput.value.trim() === '' || fqdn.test(domainInput.value.trim()) ? '' : '請填完整域名，例如 pc1.chc.edu.tw.（不能只填主機名稱）');
+                domainInput.addEventListener('input', check);
+                check();
+            });
+
         document.addEventListener('DOMContentLoaded', function () {
             const testModalEl = document.getElementById('testResultModal');
             const testModal = new bootstrap.Modal(testModalEl);

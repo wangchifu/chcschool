@@ -397,6 +397,38 @@ class DnsRecordRules
     }
 
     /**
+     * 刪除反解記錄後，清掉備註資料表 (ptr / ptr6) 中「這一筆」的備註。
+     *
+     * 同一個 IP 可以有好幾筆反解，各有備註；有給指向域名時只清那一筆，
+     * 沒給 (代表該 IP 的反解已全部刪除) 才整個 IP 一起清。
+     *
+     * @param  \PDO   $pdo
+     * @param  string $table  'ptr' 或 'ptr6'
+     * @param  string $zone   Zone 名稱
+     * @param  string $ip     備註表的 ip 欄：IPv4 為完整 IP，IPv6 為不含結尾點的反解名稱
+     * @param  string $domain 列表上的指向域名
+     * @return int 清掉的備註筆數
+     */
+    public static function deletePtrNote(\PDO $pdo, $table, $zone, $ip, $domain)
+    {
+        $table  = $table === 'ptr6' ? 'ptr6' : 'ptr';
+        // Zone 與 ip 一律轉小寫比對：寫入時是小寫，網址帶進來的可能是大寫
+        $sql    = "DELETE FROM {$table} WHERE LOWER(zone) = :zone AND LOWER(ip) = :ip";
+        $params = [':zone' => strtolower($zone), ':ip' => strtolower($ip)];
+
+        $domain = strtolower(rtrim(trim((string) $domain), '.'));
+        if ($domain !== '') {
+            $sql .= " AND LOWER(TRIM(TRAILING '.' FROM name)) = :name";
+            $params[':name'] = $domain;
+        }
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * 把 TTL 秒數轉成好讀的寫法，例如 86400 -> "1 天"、5400 -> "1 小時 30 分鐘"。
      */
     public static function ttlLabel($seconds)
@@ -435,6 +467,39 @@ class DnsRecordRules
         }
 
         return null;
+    }
+
+    /**
+     * IPv4 反解 Zone 可以填的「IP 最後一碼」範圍，回傳 [最小, 最大]。
+     *
+     * 切割網段的 Zone 名稱第一段會寫出範圍，例如 "64-26.93.23.163.in-addr.arpa"：
+     * 第二個數字是 25~30 且起點剛好落在該遮罩的區塊邊界時，視為遮罩長度 (64/26 = 64~127)；
+     * 否則視為起訖 (64-127)。完整 /24 (例如 "200.23.163.in-addr.arpa" 或 "163.23.200") 為 1~254。
+     * 結果一律不超出 1~254：不會比加上網段限制之前放得更寬。
+     */
+    public static function ptrLastOctetRange($zone)
+    {
+        $min = 1;
+        $max = 254;
+
+        $first = explode('.', strtolower(trim((string) $zone)))[0];
+        if (preg_match('/^(\d{1,3})[-\/](\d{1,3})$/', $first, $m)) {
+            $start = (int) $m[1];
+            $n     = (int) $m[2];
+            $size  = ($n >= 25 && $n <= 30) ? 1 << (32 - $n) : 0;
+            $end   = ($size > 0 && $start % $size === 0) ? $start + $size - 1 : $n;
+            if ($start <= $end && $end <= 255) {
+                $min = max($min, $start);
+                $max = min($max, $end);
+            }
+        }
+        return [$min, $max];
+    }
+
+    /** 反解要指向的域名：合法就回傳帶結尾點的完整域名，否則回傳 null */
+    public static function ptrTarget($domain)
+    {
+        return self::fqdn($domain);
     }
 
     /** 檢查並回傳帶結尾點的完整域名 (大小寫照舊)；不是合法的完整域名則回傳 null */
