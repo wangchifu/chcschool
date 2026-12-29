@@ -17,14 +17,12 @@
     <div class="dns-toasts" aria-live="polite">
         @if(session('success'))
             <div class="dns-toast dns-toast-success" role="status" data-autohide="6000">
-                <i class="bi bi-check-circle-fill"></i>
                 <div class="dns-toast-body">{{ session('success') }}</div>
                 <button type="button" class="btn-close" aria-label="關閉"></button>
             </div>
         @endif
         @foreach($flashErrors as $message)
             <div class="dns-toast dns-toast-error" role="alert">
-                <i class="bi bi-exclamation-triangle-fill"></i>
                 <div class="dns-toast-body">{{ $message }}</div>
                 <button type="button" class="btn-close" aria-label="關閉"></button>
             </div>

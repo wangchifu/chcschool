@@ -32,7 +32,7 @@
                 <p class="mb-0 small opacity-75">{{ count($dns_data) }} 間學校．{{ $totalAll }} 個 Zone</p>
             </div>
             <button type="button" class="btn btn-light btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#dnsAdminModal">
-                <i class="bi bi-people-fill me-1"></i>DNS 管理員名單
+                DNS 管理員名單
             </button>
         </div>
     </header>
@@ -44,9 +44,9 @@
 
         <!-- 分類切換按鈕區 -->
         <div class="card shadow-sm mb-4" id="dns-toolbar">
-            <div class="card-body p-2 bg-light rounded">
+            <div class="card-body p-3">
                 <!-- 搜尋框：學校名稱 / 學校代碼 / Domain / 網段 -->
-                <div class="position-relative mb-2" id="dns-search-box">
+                <div class="position-relative mb-3" id="dns-search-box">
                 <div class="input-group">
                     <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                     <input type="search" id="dns-search-input" class="form-control" autocomplete="off"
@@ -62,32 +62,21 @@
                 </div>
                 <!-- 最近開啟的 Zone (記在這台瀏覽器) -->
                 <div id="dns-recent" class="d-flex align-items-center flex-wrap gap-2 mb-2 d-none">
-                    <span class="small text-muted text-nowrap"><i class="bi bi-clock-history me-1"></i>最近開啟：</span>
+                    <span class="small text-muted text-nowrap">最近開啟：</span>
                     <button type="button" id="dns-recent-clear" class="btn btn-link btn-sm p-0 text-muted">清除</button>
                 </div>
                 <div class="d-flex align-items-center flex-wrap gap-2">
                 <div class="d-flex justify-content-center flex-wrap gap-2 flex-grow-1" id="dns-filter-buttons">
-                    <button type="button" class="btn btn-dark active rounded-pill px-4" data-filter="all">
-                        <i class="bi bi-grid-3x3-gap me-1"></i>全部 <span class="badge bg-white text-dark ms-1">{{ $totalAll }}</span>
-                    </button>
-                    <!-- 💡 新增：縣網中心按鈕 (放全部後面) -->
-                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-filter="chcnet">
-                        <i class="bi bi-bank me-1"></i>縣網中心 <span class="badge bg-secondary ms-1">{{ $totalChcnet }}</span>
-                    </button>
-                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-filter="ipv4">
-                        <i class="bi bi-globe2 me-1"></i>正解網域 <span class="badge bg-primary ms-1">{{ $totalIpv4 }}</span>
-                    </button>
-                    <button type="button" class="btn btn-outline-success rounded-pill px-4" data-filter="ipv4_ptr">
-                        <i class="bi bi-arrow-left-right me-1"></i>IPv4 反解 <span class="badge bg-success ms-1">{{ $totalIpv4Ptr }}</span>
-                    </button>
-                    <button type="button" class="btn btn-outline-info rounded-pill px-4" data-filter="ipv6_ptr">
-                        <i class="bi bi-arrow-left-right me-1"></i>IPv6 反解 <span class="badge bg-info ms-1">{{ $totalIpv6Ptr }}</span>
-                    </button>
+                    <button type="button" class="dns-filter active" data-filter="all" aria-pressed="true">全部 <span class="dns-filter-count">{{ $totalAll }}</span></button>
+                    <button type="button" class="dns-filter" data-filter="chcnet" aria-pressed="false">縣網中心 <span class="dns-filter-count">{{ $totalChcnet }}</span></button>
+                    <button type="button" class="dns-filter" data-filter="ipv4" aria-pressed="false"><span class="dns-dot dns-dot-ipv4"></span>正解 <span class="dns-filter-count">{{ $totalIpv4 }}</span></button>
+                    <button type="button" class="dns-filter" data-filter="ipv4_ptr" aria-pressed="false"><span class="dns-dot dns-dot-ipv4_ptr"></span>IPv4 反解 <span class="dns-filter-count">{{ $totalIpv4Ptr }}</span></button>
+                    <button type="button" class="dns-filter" data-filter="ipv6_ptr" aria-pressed="false"><span class="dns-dot dns-dot-ipv6_ptr"></span>IPv6 反解 <span class="dns-filter-count">{{ $totalIpv6Ptr }}</span></button>
                 </div>
                 <!-- 檢視方式：卡片 / 列表 (一校一列) -->
                 <div class="btn-group btn-group-sm mx-auto" role="group" aria-label="檢視方式" id="dns-view-toggle">
-                    <button type="button" class="btn btn-outline-secondary" data-view="card" title="卡片檢視" aria-label="卡片檢視"><i class="bi bi-grid-fill"></i></button>
-                    <button type="button" class="btn btn-outline-secondary" data-view="list" title="列表檢視（一校一列）" aria-label="列表檢視"><i class="bi bi-list-ul"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" data-view="card" title="一校一張卡片">卡片</button>
+                    <button type="button" class="btn btn-outline-secondary" data-view="list" title="一校一列，一頁看得比較多">列表</button>
                 </div>
                 </div>
             </div>
@@ -110,7 +99,7 @@
                         <div class="card shadow-sm h-100">
                             <div class="card-header d-flex justify-content-between align-items-center py-2">
                                 <strong class="text-truncate" title="{{ $school['name'] }}">
-                                    <i class="bi bi-building me-1 text-secondary"></i>{{ $school['name'] }}
+                                    {{ $school['name'] }}
                                 </strong>
                                 <span class="badge bg-light text-secondary border font-monospace ms-2">{{ $school['code'] }}</span>
                             </div>
@@ -124,8 +113,7 @@
                                            title="{{ $meta['label'] }}：{{ $zone }}">
                                             <span class="dns-tag dns-tag-{{ $type }}">{{ $meta['label'] }}</span>
                                             <span class="dns-zone-name font-monospace text-truncate">{{ $zone }}</span>
-                                            <i class="bi bi-chevron-right ms-auto"></i>
-                                        </a>
+                                                                                    </a>
                                     @endforeach
                                 @endforeach
                             </div>
@@ -175,6 +163,22 @@
         .dns-school-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 
         #dns-card-container { scroll-margin-top: 1rem; }
+
+        /* 分類按鈕：平常是白底灰框，選中才變深色 */
+        .dns-filter {
+            display: inline-flex; align-items: center; gap: .45rem;
+            padding: .3rem .9rem; border: 1px solid #e5e7eb; border-radius: 999px;
+            background: #fff; color: #374151; font-size: .9rem; line-height: 1.5;
+            transition: background-color .12s, border-color .12s;
+        }
+        .dns-filter:hover { background: #f3f4f6; }
+        .dns-filter.active { background: #0f2043; border-color: #0f2043; color: #fff; font-weight: 600; }
+        .dns-filter-count { padding: 0 .45rem; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .75rem; font-weight: 600; }
+        .dns-filter.active .dns-filter-count { background: rgba(255, 255, 255, .18); color: #fff; }
+        .dns-dot { width: .5rem; height: .5rem; border-radius: 50%; }
+        .dns-dot-ipv4 { background: #3b82f6; }
+        .dns-dot-ipv4_ptr { background: #22c55e; }
+        .dns-dot-ipv6_ptr { background: #06b6d4; }
 
         /* 桌機：搜尋與分類列固定在畫面上方，捲到後面的學校也能直接搜尋 */
         @media (min-width: 768px) and (min-height: 640px) {
@@ -262,7 +266,7 @@
             <div class="modal-content">
                 <div class="modal-header bg-dark text-white">
                     <h5 class="modal-title fw-bold" id="dnsAdminModalLabel">
-                        <i class="bi bi-shield-lock-fill me-2"></i>DNS 管理員名單
+                        DNS 管理員名單
                     </h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -271,7 +275,7 @@
                     <!-- 新增管理員區塊 (表單) -->
                     <div class="card bg-light border-0 mb-4">
                         <div class="card-body">
-                            <h6 class="fw-bold mb-3"><i class="bi bi-person-plus-fill me-1"></i>新增管理員</h6>
+                            <h6 class="fw-bold mb-3">新增管理員</h6>
                             <form action="{{ route('dns_admin.add') }}" method="POST" class="row g-2 align-items-center">
                                 @csrf
                                 <div class="col-md-3">
@@ -291,7 +295,7 @@
                                 </div>
                                 <div class="col-md-2">
                                     <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
-                                        <i class="bi bi-plus-lg me-1"></i>新增
+                                        新增
                                     </button>
                                 </div>
                             </form>
@@ -329,7 +333,7 @@
                                                     <input type="hidden" name="code" value="{{ $admin['code'] }}">
                                                     <input type="hidden" name="username" value="{{ $admin['username'] }}">
                                                     <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill">
-                                                        <i class="bi bi-trash-fill me-1"></i>刪除
+                                                        刪除
                                                     </button>
                                                 </form>
                                             @endif
@@ -899,22 +903,11 @@
                     currentFilter = filter;
                     currentPage = 1;
 
-                    // 切換 Active 樣式
+                    // 只有選中的那一顆上色
                     filterButtons.forEach(btn => {
-                        btn.classList.remove('active');
-                        if(btn.dataset.filter === 'all') btn.className = 'btn btn-outline-dark rounded-pill px-4';
-                        if(btn.dataset.filter === 'chcnet') btn.className = 'btn btn-outline-secondary rounded-pill px-4';
-                        if(btn.dataset.filter === 'ipv4') btn.className = 'btn btn-outline-primary rounded-pill px-4';
-                        if(btn.dataset.filter === 'ipv4_ptr') btn.className = 'btn btn-outline-success rounded-pill px-4';
-                        if(btn.dataset.filter === 'ipv6_ptr') btn.className = 'btn btn-outline-info rounded-pill px-4';
+                        btn.classList.toggle('active', btn === this);
+                        btn.setAttribute('aria-pressed', btn === this);
                     });
-
-                    this.classList.add('active');
-                    if(filter === 'all') this.className = 'btn btn-dark active rounded-pill px-4';
-                    if(filter === 'chcnet') this.className = 'btn btn-secondary active rounded-pill px-4';
-                    if(filter === 'ipv4') this.className = 'btn btn-primary active rounded-pill px-4';
-                    if(filter === 'ipv4_ptr') this.className = 'btn btn-success active rounded-pill px-4';
-                    if(filter === 'ipv6_ptr') this.className = 'btn btn-info active text-white rounded-pill px-4';
 
                     applyFilters();
                 });

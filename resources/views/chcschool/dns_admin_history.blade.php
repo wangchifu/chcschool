@@ -9,7 +9,7 @@
 @endphp
 
 <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#dnsHistoryModal">
-    <i class="bi bi-clock-history me-1"></i>最近異動
+    最近異動
     <span class="badge bg-secondary ms-1">{{ count($historyEntries) }}</span>
 </button>
 
@@ -18,7 +18,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="dnsHistoryModalLabel">
-                    <i class="bi bi-clock-history me-1"></i>最近異動 <code class="ms-1">{{ $zone }}</code>
+                    最近異動 <code class="ms-1">{{ $zone }}</code>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
             </div>
@@ -58,8 +58,8 @@
                                             <span class="small text-muted text-nowrap ms-1">TTL {{ \App\Support\DnsRecordRules::ttlLabel($entry['ttl']) }}</span>
                                         @endif
                                         @if(!empty($entry['note']))
-                                            <div class="small text-muted mt-1">
-                                                <i class="bi bi-chat-left-text me-1 text-secondary"></i>{{ $entry['note'] }}
+                                            <div class="dns-note">
+                                                {{ $entry['note'] }}
                                             </div>
                                         @endif
                                     </td>

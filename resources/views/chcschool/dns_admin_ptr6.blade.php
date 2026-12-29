@@ -9,15 +9,14 @@
             {{-- 頁面本身的狀態 (例如抓不到 Zone 記錄) 留在原位，不會自動消失 --}}
             @if($error)
                 <div class="alert alert-danger" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ $error }}
+                    {{ $error }}
                 </div>
             @endif
 
             <div class="card shadow-sm">
                 <!-- 1. 新增：學校名稱主標題區 -->
                 <div class="dns-zone-title d-flex align-items-center gap-2">
-                    <i class="bi bi-building fs-4"></i>
-                    <h2>{{ $schoolName }}</h2>
+                                        <h2>{{ $schoolName }}</h2>
                 </div>
 
                 <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
@@ -78,8 +77,7 @@
                                             <code>{{ $record['domain'] }}</code>
                                             <!-- 漂亮的備註樣式（有值才顯示） -->
                                             @if(!empty($record['note']))
-                                                <div class="small text-muted mt-1 d-flex align-items-center" style="font-size: 0.8rem;">
-                                                    <i class="bi bi-chat-left-text me-1 text-secondary"></i>
+                                                <div class="dns-note">
                                                     <span>{{ $record['note'] }}</span>
                                                 </div>
                                             @endif

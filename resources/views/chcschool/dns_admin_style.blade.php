@@ -65,10 +65,15 @@
     .dns-zone-item .bi-chevron-right { color: #9ca3af; font-size: .8rem; }
     .dns-school-card .card-header { background: #fff; border-bottom-color: #f1f5f9; }
 
+    /* 備註：小字加左側細線，不用圖示 */
+    .dns-admin .dns-note, .dns-history-table .dns-note {
+        margin-top: .3rem; padding-left: .5rem; border-left: 2px solid #e5e7eb;
+        color: #6b7280; font-size: .8rem; overflow-wrap: anywhere;
+    }
+
     /* 內頁：學校標題與同校 Zone 切換 */
     .dns-zone-title { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 1rem 1.25rem; }
     .dns-zone-title h2 { font-size: 1.35rem; margin: 0; font-weight: 700; }
-    .dns-zone-title .bi { color: #276e90; }
     .dns-zone-tab {
         display: inline-flex;
         align-items: center;
@@ -124,6 +129,8 @@
     .dns-admin .dns-copy { color: #9ca3af; opacity: 0; transition: opacity .12s; vertical-align: baseline; }
     .dns-admin tr:hover .dns-copy, .dns-admin .dns-copy:focus-visible { opacity: 1; }
     .dns-admin .dns-copy:hover { color: #1d4ed8; }
+    .dns-admin .dns-copy { font-size: .75rem; text-decoration: none; }
+    .dns-admin .dns-ttl, .dns-filter-count, .dns-admin .badge { font-variant-numeric: tabular-nums; }
 
     .dns-admin .dns-ttl { color: #6b7280; font-variant-numeric: tabular-nums; font-size: .875rem; white-space: nowrap; }
 
@@ -186,7 +193,5 @@
     .dns-toast-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .dns-toast .btn-close { font-size: .7rem; margin-top: .2rem; }
     .dns-toast-success { border-left-color: #16a34a; }
-    .dns-toast-success > .bi { color: #16a34a; }
     .dns-toast-error { border-left-color: #dc2626; }
-    .dns-toast-error > .bi { color: #dc2626; }
 </style>

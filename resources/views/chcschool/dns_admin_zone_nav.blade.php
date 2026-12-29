@@ -24,7 +24,7 @@
 @if($navSchool)
     <div class="card-header bg-white d-flex align-items-center gap-2 flex-wrap py-2">
         <span class="small text-muted text-nowrap">
-            <i class="bi bi-diagram-3 me-1"></i>{{ $navSchool['code'] }} 的 Zone：
+            {{ $navSchool['code'] }} 的 Zone：
         </span>
         @foreach($navTypes as $type => $meta)
             @foreach($navSchool[$type] ?? [] as $zone)

@@ -9,14 +9,13 @@
             {{-- 頁面本身的狀態 (例如抓不到 Zone 記錄) 留在原位，不會自動消失 --}}
             @if($error)
                 <div class="alert alert-danger" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ $error }}
+                    {{ $error }}
                 </div>
             @endif
 
             <div class="card shadow-sm">
                 <div class="dns-zone-title d-flex align-items-center gap-2">
-                    <i class="bi bi-building fs-4"></i>
-                    <h2>{{ $schoolName }}</h2>
+                                        <h2>{{ $schoolName }}</h2>
                 </div>
 
                 <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
@@ -83,8 +82,7 @@
                                             <code>{{ $record['value'] }}</code>
                                             <!-- 漂亮的備註樣式（有值才顯示） -->
                                             @if(!empty($record['note']))
-                                                <div class="small text-muted mt-1 d-flex align-items-center" style="font-size: 0.8rem;">
-                                                    <i class="bi bi-chat-left-text me-1 text-secondary"></i>
+                                                <div class="dns-note">
                                                     <span>{{ $record['note'] }}</span>
                                                 </div>
                                             @endif
@@ -103,7 +101,7 @@
 
                                                 {{-- 💡 判斷：當域名為 @ 且類型為 NS 時，禁止刪除 --}}
                                                 @if($record['name'] === '@' && $record['type'] === 'NS')
-                                                    <button class="btn btn-light btn-sm text-muted border text-nowrap" disabled title="根網域 NS 記錄保護中，不可刪除"><i class="bi bi-lock-fill"></i> 保護</button>
+                                                    <button class="btn btn-light btn-sm text-muted border text-nowrap" disabled title="根網域 NS 記錄保護中，不可刪除">保護</button>
                                                 @else
                                                     <!-- 刪除表單按鈕 -->
                                                     <form action="{{ route('dns_admin.destroy') }}" method="POST" class="dns-delete-form" data-name="{{ $record['name'] }}" data-type="{{ $record['type'] }}" data-value="{{ $record['value'] }}" data-note="{{ $record['note'] ?? '' }}">

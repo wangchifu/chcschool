@@ -18,17 +18,15 @@
     </div>
     {{-- 只列出 3 小時內新增的記錄 (表格中綠色、帶「新增」標籤的列)；筆數由下方 JS 填入 --}}
     <button type="button" class="btn btn-sm btn-outline-success text-nowrap dns-recent-filter" aria-pressed="false">
-        <i class="bi bi-clock-history"></i>
-        <span class="d-none d-sm-inline ms-1">最近新增</span>
+        最近新增
         <span class="badge bg-success ms-1 dns-recent-count">0</span>
     </button>
 </div>
 
 <style>
     th.dns-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
-    th.dns-sortable:hover { text-decoration: underline; }
-    th.dns-sortable .dns-sort-icon { opacity: .45; margin-left: .25rem; font-size: .8em; }
-    th.dns-sortable[aria-sort] .dns-sort-icon { opacity: 1; }
+    th.dns-sortable:hover { color: #0f2043; }
+    th.dns-sortable .dns-sort-icon { margin-left: .3rem; font-size: .65em; color: #0f2043; }
 </style>
 
 <script>
@@ -89,11 +87,11 @@
             copy.className = 'dns-copy btn btn-link btn-sm p-0 ms-1';
             copy.title = '複製';
             copy.setAttribute('aria-label', '複製記錄值');
-            copy.innerHTML = '<i class="bi bi-clipboard"></i>';
+            copy.textContent = '複製';
             copy.addEventListener('click', () => {
                 copyText(value).then(() => {
-                    copy.innerHTML = '<i class="bi bi-check2 text-success"></i>';
-                    setTimeout(() => { copy.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1200);
+                    copy.textContent = '已複製';
+                    setTimeout(() => { copy.textContent = '複製'; }, 1200);
                 });
             });
             code.after(copy);
@@ -182,8 +180,10 @@
                 th.classList.add('dns-sortable');
                 th.tabIndex = 0;
                 th.title = '點一下排序';
-                const icon = document.createElement('i');
-                icon.className = 'bi bi-arrow-down-up dns-sort-icon';
+                // 排序方向：只有排序中的那一欄才顯示 ▲ / ▼
+                const icon = document.createElement('span');
+                icon.className = 'dns-sort-icon';
+                icon.setAttribute('aria-hidden', 'true');
                 th.appendChild(icon);
 
                 const sort = () => {
@@ -191,10 +191,10 @@
                     headers.forEach(other => {
                         other.removeAttribute('aria-sort');
                         const otherIcon = other.querySelector('.dns-sort-icon');
-                        if (otherIcon) otherIcon.className = 'bi bi-arrow-down-up dns-sort-icon';
+                        if (otherIcon) otherIcon.textContent = '';
                     });
                     th.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
-                    icon.className = `bi ${descending ? 'bi-sort-down' : 'bi-sort-up'} dns-sort-icon`;
+                    icon.textContent = descending ? '▼' : '▲';
 
                     // numeric: 數字段依數值比較，IP 與 TTL 才會排對 (9 在 10 前面)
                     rows.sort((a, b) => a.sortKeys[column].localeCompare(b.sortKeys[column], 'en', { numeric: true, sensitivity: 'base' }));
