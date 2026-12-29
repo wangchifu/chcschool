@@ -385,12 +385,23 @@ class DnsController extends Controller
             } else {
                 return response()->json([
                     'success' => false,
-                    'title'   => '解析失敗',
-                    'message' => "DNS 伺服器回應了查詢，但找不到 {$fqdn} 的 PTR 紀錄。",
+                    'title'   => '查無此記錄',
+                    'message' => "DNS 伺服器 ({$this->dnsServer}) 回應：{$fqdn} 沒有 {$type} 記錄 (這個名稱底下還有其他類型的記錄)。\n"
+                               . "如果這筆記錄剛被刪除，表示刪除已經生效。",
                 ]);
             }
 
         } catch (Net_DNS2_Exception $e) {
+            // DNS 伺服器有回應，只是明確表示「沒有這個名稱」：這不是連線問題，要講清楚
+            if ($e->getCode() === \Net_DNS2_Lookups::E_DNS_NXDOMAIN) {
+                return response()->json([
+                    'success' => false,
+                    'title'   => '查無此名稱',
+                    'message' => "DNS 伺服器 ({$this->dnsServer}) 回應：{$fqdn} 這個名稱不存在。\n"
+                               . "如果這筆記錄剛被刪除，表示刪除已經生效。",
+                ], 200, [], JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+
             return response()->json([
                 'success' => false,
                 'title'   => '連線失敗或逾時',
