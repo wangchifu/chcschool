@@ -43,7 +43,7 @@
         
 
         <!-- 分類切換按鈕區 -->
-        <div class="card shadow-sm mb-4">
+        <div class="card shadow-sm mb-4" id="dns-toolbar">
             <div class="card-body p-2 bg-light rounded">
                 <!-- 搜尋框：學校名稱 / 學校代碼 / Domain / 網段 -->
                 <div class="position-relative mb-2" id="dns-search-box">
@@ -53,12 +53,19 @@
                            placeholder="搜尋學校名稱、代碼、Domain 或 IP（例如：163.23.93、163.23.93.100、2001:288:5860）"
                            aria-label="搜尋學校或 Domain">
                     <span class="input-group-text bg-white text-muted small" id="dns-search-count"></span>
+                    <span class="input-group-text bg-white d-none d-md-flex" title="按 / 跳到搜尋框，↑↓ 選擇結果，Enter 進入"><kbd>/</kbd></span>
                 </div>
                     <!-- 搜尋結果下拉清單：點選即可進入該 Zone -->
                     <div id="dns-search-results" class="list-group position-absolute w-100 shadow d-none"
                          style="z-index: 1050; max-height: 360px; overflow-y: auto;"></div>
                 </div>
-                <div class="d-flex justify-content-center flex-wrap gap-2" id="dns-filter-buttons">
+                <!-- 最近開啟的 Zone (記在這台瀏覽器) -->
+                <div id="dns-recent" class="d-flex align-items-center flex-wrap gap-2 mb-2 d-none">
+                    <span class="small text-muted text-nowrap"><i class="bi bi-clock-history me-1"></i>最近開啟：</span>
+                    <button type="button" id="dns-recent-clear" class="btn btn-link btn-sm p-0 text-muted">清除</button>
+                </div>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                <div class="d-flex justify-content-center flex-wrap gap-2 flex-grow-1" id="dns-filter-buttons">
                     <button type="button" class="btn btn-dark active rounded-pill px-4" data-filter="all">
                         <i class="bi bi-grid-3x3-gap me-1"></i>全部 <span class="badge bg-white text-dark ms-1">{{ $totalAll }}</span>
                     </button>
@@ -75,6 +82,12 @@
                     <button type="button" class="btn btn-outline-info rounded-pill px-4" data-filter="ipv6_ptr">
                         <i class="bi bi-arrow-left-right me-1"></i>IPv6 反解 <span class="badge bg-info ms-1">{{ $totalIpv6Ptr }}</span>
                     </button>
+                </div>
+                <!-- 檢視方式：卡片 / 列表 (一校一列) -->
+                <div class="btn-group btn-group-sm mx-auto" role="group" aria-label="檢視方式" id="dns-view-toggle">
+                    <button type="button" class="btn btn-outline-secondary" data-view="card" title="卡片檢視" aria-label="卡片檢視"><i class="bi bi-grid-fill"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" data-view="list" title="列表檢視（一校一列）" aria-label="列表檢視"><i class="bi bi-list-ul"></i></button>
+                </div>
                 </div>
             </div>
         </div>
@@ -161,13 +174,37 @@
         .dns-school-card { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 
         #dns-card-container { scroll-margin-top: 1rem; }
+
+        /* 桌機：搜尋與分類列固定在畫面上方，捲到後面的學校也能直接搜尋 */
+        @media (min-width: 768px) and (min-height: 640px) {
+            #dns-toolbar { position: sticky; top: .5rem; z-index: 1020; }
+            #dns-card-container { scroll-margin-top: 9rem; }
+        }
+
+        /* 搜尋結果：鍵盤選到的那一筆 */
+        #dns-search-results .dns-result-active { background: #eff6ff; box-shadow: inset 3px 0 0 #2563eb; }
+
+        /* 列表檢視：一校一列，Zone 橫排 */
+        .dns-view-list > .row { --bs-gutter-y: .4rem; }
+        .dns-view-list .dns-school-card { flex: 0 0 100%; width: 100%; max-width: 100%; contain-intrinsic-size: auto 52px; }
+        .dns-view-list .dns-school-card .card-body {
+            display: flex !important; flex-wrap: wrap; flex: 1 1 auto; min-width: 0;
+            gap: .4rem !important; padding: .4rem .5rem !important;
+        }
+        .dns-view-list .dns-zone-item { padding: .2rem .5rem; max-width: 100%; }
+        .dns-view-list .dns-zone-item .dns-tag { min-width: 0; }
+        .dns-view-list .dns-zone-item .bi-chevron-right { display: none; }
+        @media (min-width: 768px) {
+            .dns-view-list .dns-school-card > .card { flex-direction: row; align-items: center; }
+            .dns-view-list .dns-school-card .card-header { flex: 0 0 17rem; width: 17rem; border-bottom: 0; border-radius: .6rem; }
+        }
     </style>
     <div class="modal" id="dnsAdminModal" tabindex="-1" aria-labelledby="dnsAdminModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-dark text-white">
                     <h5 class="modal-title fw-bold" id="dnsAdminModalLabel">
-                        <i class="bi bi-shield-lock-fill me-2"></i>DNS 管理員名單管理 (dns_admin.csv)
+                        <i class="bi bi-shield-lock-fill me-2"></i>DNS 管理員名單
                     </h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -180,7 +217,13 @@
                             <form action="{{ route('dns_admin.add') }}" method="POST" class="row g-2 align-items-center">
                                 @csrf
                                 <div class="col-md-3">
-                                    <input type="text" name="code" class="form-control form-control-sm" placeholder="學校代碼 (例如: 074628)" required>
+                                    <input type="text" name="code" class="form-control form-control-sm" placeholder="學校代碼或校名" list="dns-school-codes" autocomplete="off" required>
+                                    {{-- 輸入代碼或校名都能從清單選，送出的值是代碼 --}}
+                                    <datalist id="dns-school-codes">
+                                        @foreach($dns_data as $school)
+                                            <option value="{{ $school['code'] }}">{{ $school['name'] }}</option>
+                                        @endforeach
+                                    </datalist>
                                 </div>
                                 <div class="col-md-4">
                                     <input type="text" name="username" class="form-control form-control-sm" placeholder="帳號 Username (例如: wangchifu)" required>
@@ -210,10 +253,14 @@
                                 </tr>
                             </thead>
                             <tbody>
+                                @php $schoolNames = array_column($dns_data, 'name', 'code'); @endphp
                                 @forelse($admin_list as $index => $admin)
                                     <tr>
                                         <td class="text-center text-muted">{{ $loop->iteration }}</td>
-                                        <td><span class="badge bg-secondary font-monospace fs-6">{{ $admin['code'] }}</span></td>
+                                        <td>
+                                            <span class="badge bg-secondary font-monospace fs-6">{{ $admin['code'] }}</span>
+                                            <div class="small text-muted">{{ $schoolNames[$admin['code']] ?? '' }}</div>
+                                        </td>
                                         <td class="fw-bold">{{ $admin['username'] }}</td>
                                         <td class="fw-bold">{{ $admin['name'] }}</td>
                                         <td class="text-center">
@@ -269,6 +316,89 @@
             let currentFilter = 'all';
             let currentPage = 1;
             let matchedCards = [];
+            let activeIndex = -1; // 搜尋結果中鍵盤選到第幾筆，-1 表示還沒選
+
+            // ---- 檢視方式：卡片 / 列表，記在這台瀏覽器 ----
+            const cardContainer = document.getElementById('dns-card-container');
+            const viewButtons = document.querySelectorAll('#dns-view-toggle button');
+            const VIEW_KEY = 'dns_admin_view';
+
+            function setView(view) {
+                cardContainer.classList.toggle('dns-view-list', view === 'list');
+                viewButtons.forEach(button => {
+                    const on = button.dataset.view === view;
+                    button.classList.toggle('active', on);
+                    button.setAttribute('aria-pressed', on);
+                });
+                try { localStorage.setItem(VIEW_KEY, view); } catch (e) {}
+            }
+            viewButtons.forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
+            let savedView = 'card';
+            try { if (localStorage.getItem(VIEW_KEY) === 'list') savedView = 'list'; } catch (e) {}
+            setView(savedView);
+
+            // ---- 最近開啟的 Zone：只記網址，顯示時對回頁面上現有的 Zone ----
+            const recentBox = document.getElementById('dns-recent');
+            const recentClear = document.getElementById('dns-recent-clear');
+            const RECENT_KEY = 'dns_admin_recent';
+            const MAX_RECENT = 6;
+            const itemByHref = new Map([...dnsItems].map(item => [item.href, item]));
+
+            function readRecent() {
+                try {
+                    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+                    return Array.isArray(list) ? list.filter(href => itemByHref.has(href)) : [];
+                } catch (e) {
+                    return [];
+                }
+            }
+
+            function rememberZone(href) {
+                if (!itemByHref.has(href)) return;
+                const list = [href, ...readRecent().filter(h => h !== href)].slice(0, MAX_RECENT);
+                try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) {}
+            }
+
+            function renderRecent() {
+                recentBox.querySelectorAll('a').forEach(a => a.remove());
+                const list = readRecent();
+                list.forEach(href => {
+                    const item = itemByHref.get(href);
+                    const badge = item.querySelector('.dns-tag');
+                    const link = document.createElement('a');
+                    link.href = href;
+                    link.className = 'dns-zone-tab';
+                    link.title = item.title;
+
+                    const tag = document.createElement('span');
+                    tag.className = badge.className;
+                    tag.textContent = badge.textContent;
+
+                    const school = document.createElement('span');
+                    school.className = 'fw-semibold text-nowrap';
+                    school.textContent = item.dataset.school.replace(/\s*\(.*\)$/, '');
+
+                    const zone = document.createElement('span');
+                    zone.className = 'font-monospace small text-muted';
+                    zone.textContent = item.querySelector('.dns-zone-name').textContent;
+
+                    link.append(tag, school, zone);
+                    recentBox.insertBefore(link, recentClear);
+                });
+                recentBox.classList.toggle('d-none', list.length === 0);
+            }
+
+            recentClear.addEventListener('click', () => {
+                try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
+                renderRecent();
+            });
+            // 卡片、搜尋結果、最近開啟的連結，點了都記下來
+            document.addEventListener('click', e => {
+                const link = e.target.closest('a');
+                if (link) rememberZone(link.href);
+            });
+            // 按上一頁回到這裡時頁面不會重新載入，要再更新一次
+            window.addEventListener('pageshow', renderRecent);
 
             // 要顯示的頁碼：第一頁、最後一頁、目前頁的前後各一頁，中間用 … 代替
             function pageNumbers(total) {
@@ -338,6 +468,7 @@
             // 產生搜尋結果下拉清單 (每筆都是可點進去的連結)
             function renderResults(matched, hasKeyword) {
                 searchResults.replaceChildren();
+                activeIndex = -1;
                 if (!hasKeyword) {
                     searchResults.classList.add('d-none');
                     return;
@@ -513,14 +644,48 @@
             pageSize.addEventListener('change', () => { currentPage = 1; renderPage(); });
             searchInput.addEventListener('focus', applyFilters);
 
+            // 用上下鍵在搜尋結果中移動，到頭尾會繞回去
+            function moveActive(step) {
+                const links = [...searchResults.querySelectorAll('a')];
+                if (links.length === 0) return;
+                searchResults.classList.remove('d-none');
+                if (activeIndex < 0) {
+                    activeIndex = step > 0 ? 0 : links.length - 1;
+                } else {
+                    activeIndex = (activeIndex + step + links.length) % links.length;
+                }
+                links.forEach((link, i) => link.classList.toggle('dns-result-active', i === activeIndex));
+                links[activeIndex].scrollIntoView({ block: 'nearest' });
+            }
+
             searchInput.addEventListener('keydown', function (e) {
+                // 注音 / 倉頡選字中的按鍵不處理，否則選字的 Enter 會直接跳頁
+                if (e.isComposing) return;
+
                 if (e.key === 'Escape') {
                     searchResults.classList.add('d-none');
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    moveActive(e.key === 'ArrowDown' ? 1 : -1);
                 } else if (e.key === 'Enter') {
-                    // Enter 直接進入第一筆結果
-                    const first = searchResults.querySelector('a');
-                    if (first) window.location.href = first.href;
+                    // Enter 進入選到的那筆；沒選就進第一筆
+                    const links = searchResults.querySelectorAll('a');
+                    const target = links[activeIndex] || links[0];
+                    if (target) {
+                        rememberZone(target.href);
+                        window.location.href = target.href;
+                    }
                 }
+            });
+
+            // 在頁面任何地方按 / 就跳到搜尋框 (正在打字或開著視窗時除外)
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+                if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+                if (document.body.classList.contains('modal-open')) return;
+                e.preventDefault();
+                searchInput.focus();
+                searchInput.select();
             });
 
             // 點搜尋區以外的地方就收起清單
