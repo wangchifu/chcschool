@@ -496,6 +496,32 @@ class DnsRecordRules
         return [$min, $max];
     }
 
+    /**
+     * 要拿去組成 "名稱 TTL IN 類型 值" 字串的單一欄位是否安全。
+     *
+     * 這種字串以空白分隔欄位，分號、括號、引號另有意義；欄位裡混進這些字元，
+     * 就能把一筆記錄改寫成別的記錄 (例如繞過「根網域 NS 不可刪」的保護)。
+     * 名稱、類型這類來自表單的欄位，組字串前一律先過這一關。
+     */
+    public static function isSafeToken($value)
+    {
+        $value = (string) $value;
+        return $value !== '' && strlen($value) <= 255 && !preg_match('/[\s;()"\x00-\x1f\x7f]/', $value);
+    }
+
+    /** 記錄類型只能是英數字 (A、AAAA、TYPE65…)，且不可是區域轉移或萬用查詢 */
+    public static function isRecordType($type)
+    {
+        $type = strtoupper((string) $type);
+        return (bool) preg_match('/^[A-Z0-9]{1,10}$/', $type) && !in_array($type, ['AXFR', 'IXFR', 'ANY'], true);
+    }
+
+    /** IPv6 反解的主機前綴：以點分隔的 16 進位數字 (nibble)，例如 "1.0.0.0" */
+    public static function isNibbleHost($host)
+    {
+        return (bool) preg_match('/^[0-9a-f](\.[0-9a-f]){0,31}$/i', (string) $host);
+    }
+
     /** 反解要指向的域名：合法就回傳帶結尾點的完整域名，否則回傳 null */
     public static function ptrTarget($domain)
     {

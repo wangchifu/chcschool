@@ -24,6 +24,18 @@
 </div>
 
 <style>
+    .dns-record-search { text-overflow: ellipsis; }
+    /* 沒有篩選時筆數是空的，不顯示空格子，搜尋框右側維持圓角 */
+    .dns-record-count:empty { display: none; }
+    .dns-table-tools .input-group:has(.dns-record-count:empty) .dns-record-search {
+        border-top-right-radius: var(--bs-border-radius-sm); border-bottom-right-radius: var(--bs-border-radius-sm);
+    }
+    /* 手機：類型與搜尋一列，「最近新增」另起一列，搜尋框才有足夠寬度 */
+    @media (max-width: 575.98px) {
+        .dns-table-tools { flex-wrap: wrap; }
+        .dns-table-tools .input-group { flex: 1 1 100%; flex-wrap: nowrap; }
+        .dns-table-tools .dns-type-filter { flex: 0 0 7.5rem; max-width: none !important; }
+    }
     th.dns-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
     th.dns-sortable:hover { color: #0f2043; }
     th.dns-sortable .dns-sort-icon { margin-left: .3rem; font-size: .65em; color: #0f2043; }

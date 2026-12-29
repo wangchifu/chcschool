@@ -11,21 +11,36 @@
         'ipv4_ptr' => ['IPv4 反解', 'dns_admin.ptr',     'networkSubnet'],
         'ipv6_ptr' => ['IPv6 反解', 'dns_admin.ptr6',    'networkSubnet'],
     ];
-    $paletteZones = [];
+    // 每頁都要帶 600 多個 Zone，所以用精簡寫法：學校另列一份，Zone 只記 [類型, 名稱, 第幾間學校]，
+    // 網址由各類型的範本在瀏覽器組出來 (組不出相同結果的才另外附上完整網址)
+    $paletteKeys    = array_keys($paletteTypes);
+    $paletteBases   = [];
+    foreach ($paletteTypes as $paletteMeta) {
+        $paletteBases[] = route($paletteMeta[1], [$paletteMeta[2] => '__ZONE__']);
+    }
+    $paletteSchools = [];
+    $paletteZones   = [];
     foreach ($dns_data ?? [] as $paletteSchool) {
-        foreach ($paletteTypes as $paletteType => $paletteMeta) {
+        $paletteSchools[] = [$paletteSchool['code'], $paletteSchool['name']];
+        $paletteIndex = count($paletteSchools) - 1;
+        foreach ($paletteKeys as $paletteTypeIndex => $paletteType) {
+            $paletteMeta = $paletteTypes[$paletteType];
             foreach ($paletteSchool[$paletteType] ?? [] as $paletteZone) {
-                $paletteZones[] = [
-                    'type'   => $paletteType,
-                    'label'  => $paletteMeta[0],
-                    'zone'   => $paletteZone,
-                    'school' => $paletteSchool['name'],
-                    'code'   => $paletteSchool['code'],
-                    'href'   => route($paletteMeta[1], [$paletteMeta[2] => $paletteZone]),
-                ];
+                $paletteRow  = [$paletteTypeIndex, $paletteZone, $paletteIndex];
+                $paletteHref = route($paletteMeta[1], [$paletteMeta[2] => $paletteZone]);
+                if ($paletteHref !== str_replace('__ZONE__', $paletteZone, $paletteBases[$paletteTypeIndex])) {
+                    $paletteRow[] = $paletteHref;
+                }
+                $paletteZones[] = $paletteRow;
             }
         }
     }
+    $paletteData = [
+        'types'   => array_map(function ($key) use ($paletteTypes) { return [$key, $paletteTypes[$key][0]]; }, $paletteKeys),
+        'bases'   => $paletteBases,
+        'schools' => $paletteSchools,
+        'zones'   => $paletteZones,
+    ];
 @endphp
 
 <style>
@@ -53,6 +68,16 @@
     .dns-palette-item .dns-palette-value { min-width: 0; color: #6b7280; font-size: .85rem; }
     /* 從視窗選了某一筆記錄後，在表格裡短暫框起來 */
     tr.dns-row-flash > td { box-shadow: inset 0 2px 0 #2563eb, inset 0 -2px 0 #2563eb; background: #eff6ff !important; }
+    /* 手機：Zone 名稱可換行，學校 / 備註移到第二行；鍵盤提示用不到就收起 */
+    @media (max-width: 575.98px) {
+        #dnsPalette .modal-dialog { margin-top: .75rem; }
+        .dns-palette-item { flex-wrap: wrap; row-gap: .15rem; }
+        .dns-palette-item > strong { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+        .dns-palette-item > strong.text-nowrap { flex: 0 1 auto; }  /* 記錄名稱不撐開，記錄值緊接在後 */
+        .dns-palette-item > .ms-auto { flex: 0 0 100%; margin-left: 0 !important; white-space: normal !important; }
+        .dns-palette-item > .dns-palette-value { flex: 1 1 0; }
+        .dns-palette-footer > span:not(#dns-palette-info) { display: none; }
+    }
     .dns-palette-footer { display: flex; flex-wrap: wrap; gap: 1rem; padding: .5rem 1.1rem; border-top: 1px solid #e5e7eb; background: #f9fafb; font-size: .75rem; color: #6b7280; }
 </style>
 
@@ -63,7 +88,9 @@
                 <i class="bi bi-search"></i>
                 <input type="text" id="dns-palette-input" autocomplete="off" spellcheck="false"
                        placeholder="搜尋學校名稱、代碼、完整域名或 IP" aria-label="快速搜尋">
-                <kbd class="dns-key">Esc</kbd>
+                <kbd class="dns-key d-none d-sm-inline-block">Esc</kbd>
+                {{-- 手機沒有 Esc 鍵，給一顆關閉鈕 --}}
+                <button type="button" class="btn btn-sm btn-light d-sm-none text-nowrap" data-bs-dismiss="modal">關閉</button>
             </div>
             <div id="dns-palette-list"></div>
             <div class="dns-palette-footer">
@@ -131,20 +158,21 @@
         const isIpv4 = kw => { const ip = kw.split('.'); return ip.length === 4 && ip.every(o => /^\d+$/.test(o) && Number(o) <= 255); };
 
         // 每個 Zone 一筆：type、label (正解 / IPv4 反解 / IPv6 反解)、zoneName、schoolName、code、href，以及比對用的資料
-        const entries = @json($paletteZones).map(z => ({
-            type: z.type,
-            label: z.label,
-            zoneName: z.zone,
-            schoolName: z.school,
-            code: z.code,
-            school: `${z.school} (${z.code})`,
-            href: new URL(z.href, window.location.href).href,
-            zone: z.zone.toLowerCase().replace(/\.$/, ''),
-            // 類型標籤也能搜，例如「正解」「IPv6 反解」
-            text: `${z.zone} ${z.school} (${z.code}) ${z.label}`.toLowerCase(),
-            ptr4: z.type === 'ipv4_ptr' ? parsePtr4(z.zone) : null,
-            ptr6: z.type === 'ipv6_ptr' ? parsePtr6(z.zone) : null,
-        }));
+        const data = @json($paletteData);
+        const entries = data.zones.map(([typeIndex, zoneName, schoolIndex, href]) => {
+            const [type, label] = data.types[typeIndex];
+            const [code, schoolName] = data.schools[schoolIndex];
+            return {
+                type, label, zoneName, schoolName, code,
+                school: `${schoolName} (${code})`,
+                href: new URL(href || data.bases[typeIndex].replace('__ZONE__', zoneName), window.location.href).href,
+                zone: zoneName.toLowerCase().replace(/\.$/, ''),
+                // 類型標籤也能搜，例如「正解」「IPv6 反解」
+                text: `${zoneName} ${schoolName} (${code}) ${label}`.toLowerCase(),
+                ptr4: type === 'ipv4_ptr' ? parsePtr4(zoneName) : null,
+                ptr6: type === 'ipv6_ptr' ? parsePtr6(zoneName) : null,
+            };
+        });
         // 網址不分大小寫對回 Zone (網址裡的 Zone 名稱可能大小寫不同)
         const byHref = new Map(entries.map(entry => [entry.href.toLowerCase(), entry]));
         const find = href => byHref.get(String(href).split(/[?#]/)[0].toLowerCase()) || null;
@@ -425,13 +453,17 @@
             if (e.persisted) bootstrap.Modal.getOrCreateInstance(paletteEl).hide();
         });
 
+        // 頁面上的「搜尋」按鈕 (手機沒有 / 鍵，也讓人知道有這個功能)
+        document.querySelectorAll('[data-dns-palette-open]').forEach(button => button.addEventListener('click', openPalette));
+
         // 在頁面任何地方按 / 或 Ctrl+K 開啟 (正在打字或已開著其他視窗時除外)
         document.addEventListener('keydown', function (e) {
-            const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
-            const ctrlK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
+            const key = e.key || ''; // 瀏覽器自動填入送出的 keydown 可能沒有 key
+            const slash = key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+            const ctrlK = key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
             if (!slash && !ctrlK) return;
             if (document.body.classList.contains('modal-open')) return;
-            if (slash && e.target.closest('input, textarea, select, [contenteditable]')) return;
+            if (slash && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
             e.preventDefault();
             openPalette();
         });

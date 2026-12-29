@@ -56,6 +56,13 @@ class DnsAuditLog
      */
     public static function recent($zone, $limit = 50)
     {
+        // 同一個請求裡右側欄與視窗都會讀，同樣的查詢只讀一次檔案
+        static $cache = [];
+        $cacheKey = self::normalizeZone($zone) . '|' . (int) $limit;
+        if (isset($cache[$cacheKey])) {
+            return $cache[$cacheKey];
+        }
+
         $entries = [];
         try {
             $path = storage_path(self::FILE);
@@ -73,7 +80,7 @@ class DnsAuditLog
         } catch (\Throwable $e) {
             \Log::warning('DNS 異動紀錄讀取失敗: ' . $e->getMessage());
         }
-        return $entries;
+        return $cache[$cacheKey] = $entries;
     }
 
     private static function normalizeZone($zone)

@@ -13,10 +13,17 @@
                 </div>
             @endif
 
+            {{-- 寬螢幕：左邊記錄表格，右邊最近異動 --}}
+            <div class="row g-3 align-items-start">
+            <div class="col-xl-9">
             <div class="card shadow-sm">
                 <!-- 1. 新增：學校名稱主標題區 -->
                 <div class="dns-zone-title d-flex align-items-center gap-2">
                                         <h2>{{ $schoolName }}</h2>
+                    {{-- 開啟快速搜尋視窗 (同按 /) --}}
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto text-nowrap" data-dns-palette-open title="搜尋這個 Zone 的記錄，或跳到其他學校">
+                        搜尋 <kbd class="dns-key ms-1 d-none d-md-inline-block">/</kbd>
+                    </button>
                 </div>
 
                 <!-- 同校 Zone 切換列 (正解 / IPv4 反解 / IPv6 反解) -->
@@ -115,6 +122,11 @@
                         </table>
                     </div>
                 </div>
+            </div>
+            </div>
+            <div class="col-xl-3 d-none d-xl-block">
+                @include('chcschool.dns_admin_history_panel', ['zone' => $ptrZoneDomain])
+            </div>
             </div>
         </div>
 

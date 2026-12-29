@@ -256,6 +256,9 @@ class ChcSchoolController extends Controller
                         // 比對兩欄是否皆符合
                         if ($csvCode === (string)$user_obj['code'] && $csvUsername === (string)$user_obj['username']) {
                             // 符合條件，寫入 Session
+                            // 登入成功就換一個新的 session ID 並作廢舊的，避免有人事先塞好 ID、等管理員登入後共用 (session fixation)
+                            session()->regenerate(true);
+
                             session(['dns_admin' => 1]);
                             session(['dns_code' => $user_obj['code']]);
                             session(['dns_title' => $user_obj['title']]);
@@ -304,7 +307,8 @@ class ChcSchoolController extends Controller
             $dbh = new PDO($dsn, $user, $pass);
             $dbh->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         } catch (PDOException $e) {
-            die("Error!: " . $e->getMessage() . "<br/>");
+            \Log::error('代管中心首頁：資料庫連線失敗: ' . $e->getMessage());
+            die('資料庫連線失敗，請稍後再試。');
         }
 
         $all_school = [];
@@ -623,9 +627,10 @@ class ChcSchoolController extends Controller
         if(session('dns_admin') != 1) return redirect()->route('index');
 
         $request->validate([
-            'code' => 'required|string',
-            'username' => 'required|string',
-            'name' => 'required|string',
+            // 這三欄會直接寫進 CSV：逗號、引號、換行會讓名單錯位，甚至多出一列管理員
+            'code'     => ['required', 'string', 'max:20', 'regex:/^[^\s,"\x00-\x1f]+$/u'],
+            'username' => ['required', 'string', 'max:191', 'regex:/^[^\s,"\x00-\x1f]+$/u'],
+            'name'     => ['required', 'string', 'max:50', 'regex:/^[^,"\x00-\x1f]+$/u'],
         ]);
 
         $code = trim($request->input('code'));
@@ -828,6 +833,10 @@ class ChcSchoolController extends Controller
             return redirect()->back()->withInput()->with('error', '新增失敗：' . $conflict);
         }
 
+        if ($denied = $this->denyUnlessKnownZone($this->zoneDomain, 'ipv4')) {
+            return $denied;
+        }
+
         try {
             $updater = new Net_DNS2_Updater($this->zoneDomain, [
                 'nameservers' => [$this->dnsServer],
@@ -895,9 +904,18 @@ class ChcSchoolController extends Controller
         $type  = strtoupper($request->input('type'));
         $value = trim($request->input('value'));
 
+        // 名稱與類型會被組成記錄字串，先擋掉會改變字串結構的字元
+        if (!\App\Support\DnsRecordRules::isSafeToken($name) || !\App\Support\DnsRecordRules::isRecordType($type)) {
+            return redirect()->back()->with('error', '刪除失敗：名稱或類型的格式不正確。');
+        }
+
         // 💡 關鍵安全防護：禁止刪除根網域 (@) 的 NS 紀錄，避免 Zone 崩潰
         if (($name === '@' || $name === $this->zoneDomain) && $type === 'NS') {
             return redirect()->back()->with('error', '刪除失敗：系統保護中，禁止刪除根網域 (@) 的 NS 名稱伺服器紀錄！');
+        }
+
+        if ($denied = $this->denyUnlessKnownZone($this->zoneDomain, 'ipv4')) {
+            return $denied;
         }
 
         try {
@@ -959,6 +977,11 @@ class ChcSchoolController extends Controller
         $name = trim($request->input('name'));
         $type = strtoupper($request->input('type'));
         $zoneDomain = $request->input('zoneDomain');
+
+        if (!\App\Support\DnsRecordRules::isRecordType($type) || !\App\Support\DnsRecordRules::isSafeToken($name)
+            || ($zoneDomain !== null && $zoneDomain !== '' && !\App\Support\DnsRecordRules::isSafeToken($zoneDomain))) {
+            return response()->json(['success' => false, 'title' => '無法測試', 'message' => '名稱或類型的格式不正確。']);
+        }
 
         // 💡 判斷是否為 PTR 反解查詢 (包含 PTR 與前端帶來的 PTR6)
         if ($type === 'PTR' || $type === 'PTR6') {
@@ -1237,6 +1260,10 @@ class ChcSchoolController extends Controller
         // 3. 組裝 PTR RR 字串 (例: "10.200.23.163.in-addr.arpa. 86400 IN PTR pc1.chc.edu.tw.")
         $rrString = "{$ptrFqdn} {$ttlSeconds} IN PTR {$targetDomain}";
 
+        if ($denied = $this->denyUnlessKnownZone($ptrZoneDomain, 'ipv4_ptr')) {
+            return $denied;
+        }
+
         try {
             // 💡 1. 類別名稱加上全域反斜線 \
             $updater = new \Net_DNS2_Updater($ptrZoneDomain, [
@@ -1299,6 +1326,10 @@ class ChcSchoolController extends Controller
         $ipLast        = (int)$request->input('ip_last');
         $domain        = trim($request->input('domain'));
 
+        if ($domain !== '' && !\App\Support\DnsRecordRules::isSafeToken($domain)) {
+            return redirect()->back()->with('error', '刪除失敗：指向域名的格式不正確。');
+        }
+
         // 1. 判斷傳入的是 PTR Zone 名稱還是標準 3 碼 IP 網段
         if (str_contains($networkSubnet, 'in-addr.arpa')) {
             // 情況 A：例如 "64-26.93.23.163.in-addr.arpa"
@@ -1324,6 +1355,10 @@ class ChcSchoolController extends Controller
             // PTR 左側 FQDN (例: "10.200.23.163.in-addr.arpa.")
             $ptrFqdn = "{$ipLast}.{$ptrZoneDomain}.";
             $fullIp = "{$networkSubnet}.{$ipLast}";
+        }
+
+        if ($denied = $this->denyUnlessKnownZone($ptrZoneDomain, 'ipv4_ptr')) {
+            return $denied;
         }
 
         try {
@@ -1493,10 +1528,17 @@ class ChcSchoolController extends Controller
             }
         } else {
             $cleanHost = strtolower(rtrim($hostPart, '.'));
+            if (!\App\Support\DnsRecordRules::isNibbleHost($cleanHost)) {
+                return redirect()->back()->withInput()->with('error', '新增失敗：請輸入 IPv6 位址，或以點分隔的 16 進位數字 (例如 1.0.0.0)。');
+            }
             $ptrFqdn   = "{$cleanHost}.{$ptrZoneDomain}.";
         }
 
         $rrString = "{$ptrFqdn} {$ttlSeconds} IN PTR {$targetDomain}";
+
+        if ($denied = $this->denyUnlessKnownZone($ptrZoneDomain, 'ipv6_ptr')) {
+            return $denied;
+        }
 
         try {
             $updater = new \Net_DNS2_Updater($ptrZoneDomain, [
@@ -1561,8 +1603,16 @@ class ChcSchoolController extends Controller
         $rawFqdn       = trim($request->input('raw_fqdn'));
         $domain        = trim($request->input('domain'));
 
+        if (!\App\Support\DnsRecordRules::isSafeToken($rawFqdn) || ($domain !== '' && !\App\Support\DnsRecordRules::isSafeToken($domain))) {
+            return redirect()->back()->with('error', '刪除失敗：名稱或指向域名的格式不正確。');
+        }
+
         $ptrZoneDomain = rtrim($networkSubnet, '.');
         $ptrFqdn       = rtrim($rawFqdn, '.') . '.';
+
+        if ($denied = $this->denyUnlessKnownZone($ptrZoneDomain, 'ipv6_ptr')) {
+            return $denied;
+        }
 
         try {
             $updater = new Net_DNS2_Updater($ptrZoneDomain, [
@@ -1647,6 +1697,23 @@ class ChcSchoolController extends Controller
 
         // 重設索引陣列回傳 (從關聯陣列轉為純索引陣列)
         return array_values($schools);
+    }
+
+    /**
+     * 管理端的新增、刪除只能針對 Zone 清單 (dns_data.csv) 裡該類型的 Zone。
+     * Zone 名稱來自表單，不檢查的話可以對 DNS 伺服器上任何 Zone 送出異動。
+     */
+    private function denyUnlessKnownZone($zone, $type)
+    {
+        $zone = strtolower(rtrim(trim((string) $zone), '.'));
+        foreach ($this->getDnsData() as $school) {
+            foreach ($school[$type] ?? [] as $known) {
+                if ($zone !== '' && strtolower(rtrim(trim($known), '.')) === $zone) {
+                    return null;
+                }
+            }
+        }
+        return redirect()->back()->with('error', '這個 Zone 不在管理清單內，無法異動。');
     }
 
     private function getSchoolNameByZone($targetZone)

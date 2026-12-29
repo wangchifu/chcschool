@@ -8,7 +8,7 @@
     $historySchools = array_column($dns_data ?? [], 'name', 'code');
 @endphp
 
-<button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#dnsHistoryModal">
+<button type="button" class="btn btn-outline-secondary btn-sm text-nowrap d-xl-none" data-bs-toggle="modal" data-bs-target="#dnsHistoryModal">
     最近異動
     <span class="badge bg-secondary ms-1">{{ count($historyEntries) }}</span>
 </button>
@@ -84,8 +84,19 @@
 </div>
 
 <style>
-    .dns-history-add    { background: #dcfce7; color: #15803d; }
-    .dns-history-delete { background: #fee2e2; color: #b91c1c; }
     /* 視窗內捲動時欄位標題留在上方 */
     .dns-history-table thead th { position: sticky; top: 0; z-index: 1; }
+
+    /* 手機：六欄擠不下，改成一筆一塊 —— 時間 / 動作＋名稱 / 類型＋記錄值 / 操作者 */
+    @media (max-width: 767.98px) {
+        .dns-history-table, .dns-history-table tbody { display: block; }
+        .dns-history-table thead { display: none; }
+        .dns-history-table tr {
+            display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .6rem; align-items: start;
+            padding: .75rem 1rem; border-bottom: 1px solid #e5e7eb;
+        }
+        .dns-history-table td { display: block; padding: 0 !important; border: 0; }
+        .dns-history-table td:nth-child(1), .dns-history-table td:nth-child(6) { grid-column: 1 / -1; }
+        .dns-history-table td:nth-child(6) > div { display: inline; margin-right: .4rem; }
+    }
 </style>

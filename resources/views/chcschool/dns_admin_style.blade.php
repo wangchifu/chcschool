@@ -17,6 +17,16 @@
         font-size: .875em;
     }
 
+    /* 灰字與外框按鈕加深一階：原本在淺灰底、綠色新增列上對比不足 4.5 */
+    .dns-admin .text-secondary, .dns-admin .badge.text-secondary { color: #4b5563 !important; }
+    .dns-admin .btn-outline-secondary { --bs-btn-color: #4b5563; --bs-btn-border-color: #9ca3af; }
+    .dns-admin .btn-outline-danger {
+        --bs-btn-color: #b91c1c; --bs-btn-border-color: #dc2626;
+        --bs-btn-hover-bg: #b91c1c; --bs-btn-hover-border-color: #b91c1c;
+        --bs-btn-active-bg: #991b1b; --bs-btn-active-border-color: #991b1b;
+    }
+    .dns-admin .table-success .dns-ttl, .dns-admin .table-success .dns-note, .dns-admin .table-success .dns-copy { color: #374151; }
+
     /* 類型標籤：柔和底色 + 深色字，取代高彩度的實心徽章 */
     .dns-tag {
         display: inline-block;
@@ -64,6 +74,23 @@
     .dns-zone-item .dns-tag { min-width: 5.6em; flex-shrink: 0; }
     .dns-zone-item .bi-chevron-right { color: #9ca3af; font-size: .8rem; }
     .dns-school-card .card-header { background: #fff; border-bottom-color: #f1f5f9; }
+
+    /* 異動紀錄：新增 / 刪除標籤，視窗與右側欄共用 */
+    .dns-history-add    { background: #dcfce7; color: #15803d; }
+    .dns-history-delete { background: #fee2e2; color: #b91c1c; }
+
+    /* Zone 頁右側的最近異動欄：跟著畫面捲動，太長就在欄內捲 */
+    .dns-history-panel { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+    .dns-history-panel .card-header { position: sticky; top: 0; z-index: 1; }
+    .dns-history-item { padding: .6rem .9rem; border-bottom: 1px solid #f1f5f9; font-size: .85rem; }
+    .dns-history-item:last-child { border-bottom: 0; }
+    .dns-history-item strong { min-width: 0; }
+    .dns-history-item .dns-tag { min-width: 0; flex-shrink: 0; }
+    .dns-history-value {
+        margin-top: .25rem; color: #374151; font-size: .8rem; overflow-wrap: anywhere;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
+    .dns-history-meta { margin-top: .15rem; color: #6b7280; font-size: .75rem; }
 
     /* 備註：小字加左側細線，不用圖示 */
     .dns-admin .dns-note, .dns-history-table .dns-note {
@@ -126,7 +153,7 @@
         cursor: pointer;
     }
     .dns-admin code.dns-value-clip.dns-value-open { white-space: normal; word-break: break-all; }
-    .dns-admin .dns-copy { color: #9ca3af; opacity: 0; transition: opacity .12s; vertical-align: baseline; }
+    .dns-admin .dns-copy { color: #6b7280; opacity: 0; transition: opacity .12s; vertical-align: baseline; }
     .dns-admin tr:hover .dns-copy, .dns-admin .dns-copy:focus-visible { opacity: 1; }
     .dns-admin .dns-copy:hover { color: #1d4ed8; }
     .dns-admin .dns-copy { font-size: .75rem; text-decoration: none; }
@@ -194,4 +221,17 @@
     .dns-toast .btn-close { font-size: .7rem; margin-top: .2rem; }
     .dns-toast-success { border-left-color: #16a34a; }
     .dns-toast-error { border-left-color: #dc2626; }
+
+    /* 觸控螢幕：小按鈕、輸入框、分頁加高，手指比較好點 */
+    @media (pointer: coarse) {
+        .dns-admin .btn-sm { --bs-btn-padding-y: .45rem; }
+        .dns-admin .input-group-sm > .form-control, .dns-admin .input-group-sm > .form-select,
+        .dns-admin .input-group-sm > .input-group-text, .dns-admin .form-control-sm, .dns-admin .form-select-sm { min-height: 2.4rem; }
+        .dns-admin .page-link { padding: .5rem .8rem; }
+        .dns-zone-tab { padding-top: .5rem; padding-bottom: .5rem; }
+        .dns-hero .btn-sm { --bs-btn-padding-y: .45rem; }
+        /* 共用頁首裡的按鈕：這份樣式只有 DNS 管理頁會載入，不影響代管中心其他頁面 */
+        .navbar .btn-sm { padding-top: .45rem !important; padding-bottom: .45rem !important; }
+        .dns-admin .dns-copy { padding: .4rem .5rem !important; }
+    }
 </style>

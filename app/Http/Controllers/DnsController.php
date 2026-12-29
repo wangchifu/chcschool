@@ -242,6 +242,11 @@ class DnsController extends Controller
         $type  = strtoupper($request->input('type'));
         $value = trim($request->input('value'));
 
+        // 名稱與類型會被組成記錄字串，先擋掉會改變字串結構的字元
+        if (!\App\Support\DnsRecordRules::isSafeToken($name) || !\App\Support\DnsRecordRules::isRecordType($type)) {
+            return redirect()->back()->with('error', '刪除失敗：名稱或類型的格式不正確。');
+        }
+
         // 💡 關鍵安全防護：禁止刪除根網域 (@) 的 NS 紀錄，避免 Zone 崩潰
         if (($name === '@' || $name === $this->zoneDomain) && $type === 'NS') {
             return redirect()->back()->with('error', '刪除失敗：系統保護中，禁止刪除根網域 (@) 的 NS 名稱伺服器紀錄！');
@@ -306,6 +311,17 @@ class DnsController extends Controller
         $name = trim($request->input('name'));
         $type = strtoupper($request->input('type'));
         $zoneDomain = $request->input('zoneDomain');
+
+        if (!\App\Support\DnsRecordRules::isRecordType($type) || !\App\Support\DnsRecordRules::isSafeToken($name)
+            || ($zoneDomain !== null && $zoneDomain !== '' && !\App\Support\DnsRecordRules::isSafeToken($zoneDomain))) {
+            return response()->json(['success' => false, 'title' => '無法測試', 'message' => '名稱或類型的格式不正確。']);
+        }
+
+        // 各校端：只有資訊人員可以測試，正解只能測自己學校的 Zone
+        if (!str_contains(auth()->user()->kind ?? '', '資訊')
+            || (!in_array($type, ['PTR', 'PTR6'], true) && $this->denyUnlessOwnsZone($zoneDomain, 'ipv4'))) {
+            return response()->json(['success' => false, 'title' => '無法測試', 'message' => '您無權限查詢此網域。'], 403);
+        }
 
         // 💡 判斷是否為 PTR 反解查詢 (包含 PTR 與前端帶來的 PTR6)
         if ($type === 'PTR' || $type === 'PTR6') {
@@ -658,6 +674,10 @@ class DnsController extends Controller
         $ipLast        = (int)$request->input('ip_last');
         $domain        = trim($request->input('domain'));
 
+        if ($domain !== '' && !\App\Support\DnsRecordRules::isSafeToken($domain)) {
+            return redirect()->back()->with('error', '刪除失敗：指向域名的格式不正確。');
+        }
+
         // 1. 判斷傳入的是 PTR Zone 名稱還是標準 3 碼 IP 網段
         if (str_contains($networkSubnet, 'in-addr.arpa')) {
             // 情況 A：例如 "64-26.93.23.163.in-addr.arpa"
@@ -865,6 +885,9 @@ class DnsController extends Controller
             }
         } else {
             $cleanHost = strtolower(rtrim($hostPart, '.'));
+            if (!\App\Support\DnsRecordRules::isNibbleHost($cleanHost)) {
+                return redirect()->back()->withInput()->with('error', '新增失敗：請輸入 IPv6 位址，或以點分隔的 16 進位數字 (例如 1.0.0.0)。');
+            }
             $ptrFqdn   = "{$cleanHost}.{$ptrZoneDomain}.";
         }
 
@@ -934,6 +957,10 @@ class DnsController extends Controller
         $networkSubnet = trim($request->input('network_subnet'));
         $rawFqdn       = trim($request->input('raw_fqdn'));
         $domain        = trim($request->input('domain'));
+
+        if (!\App\Support\DnsRecordRules::isSafeToken($rawFqdn) || ($domain !== '' && !\App\Support\DnsRecordRules::isSafeToken($domain))) {
+            return redirect()->back()->with('error', '刪除失敗：名稱或指向域名的格式不正確。');
+        }
 
         $ptrZoneDomain = strtolower(rtrim($networkSubnet, '.'));
         if ($denied = $this->denyUnlessOwnsZone($ptrZoneDomain, 'ipv6_ptr')) {

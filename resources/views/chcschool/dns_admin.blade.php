@@ -74,7 +74,8 @@
                     <button type="button" class="dns-filter" data-filter="ipv6_ptr" aria-pressed="false"><span class="dns-dot dns-dot-ipv6_ptr"></span>IPv6 反解 <span class="dns-filter-count">{{ $totalIpv6Ptr }}</span></button>
                 </div>
                 <!-- 檢視方式：卡片 / 列表 (一校一列) -->
-                <div class="btn-group btn-group-sm mx-auto" role="group" aria-label="檢視方式" id="dns-view-toggle">
+                {{-- 手機上卡片本來就是一欄，兩種檢視長得一樣，所以只在平板以上顯示 --}}
+                <div class="btn-group btn-group-sm mx-auto d-none d-md-inline-flex" role="group" aria-label="檢視方式" id="dns-view-toggle">
                     <button type="button" class="btn btn-outline-secondary" data-view="card" title="一校一張卡片">卡片</button>
                     <button type="button" class="btn btn-outline-secondary" data-view="list" title="一校一列，一頁看得比較多">列表</button>
                 </div>
@@ -164,6 +165,13 @@
 
         #dns-card-container { scroll-margin-top: 1rem; }
 
+        /* 搜尋框的提示文字放不下時用「…」收尾 */
+        #dns-search-input { text-overflow: ellipsis; }
+        /* 手機：Zone 名稱 (尤其 IPv6 反解) 放不下就換行，不要截斷 */
+        @media (max-width: 575.98px) {
+            .dns-zone-item .dns-zone-name { white-space: normal; overflow-wrap: anywhere; }
+        }
+
         /* 分類按鈕：平常是白底灰框，選中才變深色 */
         .dns-filter {
             display: inline-flex; align-items: center; gap: .45rem;
@@ -221,7 +229,7 @@
     {{-- 快速搜尋視窗 (按 / 開啟) 與 Zone 搜尋規則，管理端各頁共用 --}}
     @include('chcschool.dns_admin_palette')
 
-    <div class="modal" id="dnsAdminModal" tabindex="-1" aria-labelledby="dnsAdminModalLabel" aria-hidden="true">
+    <div class="modal dns-admin" id="dnsAdminModal" tabindex="-1" aria-labelledby="dnsAdminModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-dark text-white">
@@ -231,7 +239,7 @@
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 
-                <div class="modal-body p-4">
+                <div class="modal-body p-3 p-sm-4">
                     <!-- 新增管理員區塊 (表單) -->
                     <div class="card bg-light border-0 mb-4">
                         <div class="card-body">
@@ -248,10 +256,10 @@
                                     </datalist>
                                 </div>
                                 <div class="col-md-4">
-                                    <input type="text" name="username" class="form-control form-control-sm" placeholder="帳號 Username (例如: wangchifu)" required>
+                                    <input type="text" name="username" class="form-control form-control-sm" placeholder="帳號" required>
                                 </div>
                                 <div class="col-md-3">
-                                    <input type="text" name="name" class="form-control form-control-sm" placeholder="姓名 Name (例如: 王志福)" required>
+                                    <input type="text" name="name" class="form-control form-control-sm" placeholder="姓名" required>
                                 </div>
                                 <div class="col-md-2">
                                     <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
@@ -267,23 +275,23 @@
                         <table class="table table-hover align-middle border">
                             <thead class="table-light">
                                 <tr>
-                                    <th scope="col" class="text-center" style="width: 10%;">#</th>
-                                    <th scope="col" style="width: 25%;">學校代碼 (Code)</th>
-                                    <th scope="col" style="width: 25%;">帳號 (Username)</th>
-                                    <th scope="col" style="width: 20%;">姓名 (Name)</th>
-                                    <th scope="col" class="text-center" style="width: 20%;">操作</th>
+                                    <th scope="col" class="text-center d-none d-sm-table-cell" style="width: 10%;">#</th>
+                                    <th scope="col">學校</th>
+                                    <th scope="col">帳號</th>
+                                    <th scope="col">姓名</th>
+                                    <th scope="col" class="text-center">操作</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @php $schoolNames = array_column($dns_data, 'name', 'code'); @endphp
                                 @forelse($admin_list as $index => $admin)
                                     <tr>
-                                        <td class="text-center text-muted">{{ $loop->iteration }}</td>
+                                        <td class="text-center text-muted d-none d-sm-table-cell">{{ $loop->iteration }}</td>
                                         <td>
                                             <span class="badge bg-secondary font-monospace fs-6">{{ $admin['code'] }}</span>
                                             <div class="small text-muted">{{ $schoolNames[$admin['code']] ?? '' }}</div>
                                         </td>
-                                        <td class="fw-bold">{{ $admin['username'] }}</td>
+                                        <td class="fw-bold" style="word-break: break-all;">{{ $admin['username'] }}</td>
                                         <td class="fw-bold">{{ $admin['name'] }}</td>
                                         <td class="text-center">
                                             @if(session('dns_username') != $admin['username'] || session('dns_code') != $admin['code'])
