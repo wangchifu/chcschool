@@ -216,6 +216,9 @@
         </div>
 
         <!-- Bootstrap & JavaScript 邏輯 -->
+        {{-- 快速搜尋視窗：按 / 跳到其他學校或 Zone --}}
+        @include('chcschool.dns_admin_palette')
+
         {{-- 刪除確認視窗 --}}
         @include('chcschool.dns_delete_confirm', ['zone' => $ptrZoneDomain])
         {{-- 新增表單防呆：防連點、重複提醒 --}}

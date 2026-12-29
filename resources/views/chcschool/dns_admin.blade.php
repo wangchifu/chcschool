@@ -187,33 +187,11 @@
         }
 
         /* 搜尋框內的快速鍵提示：淡色小鍵帽，不搶視線 */
-        .dns-key {
-            display: inline-block; min-width: 1.4rem; padding: .05rem .35rem;
-            border: 1px solid #d1d5db; border-radius: .3rem;
-            background: #f9fafb; color: #6b7280;
-            font-size: .75rem; line-height: 1.4; text-align: center;
-        }
         .dns-key-hint {
             position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); z-index: 6;
             pointer-events: none;
         }
 
-        /* 快速搜尋視窗 (按 / 開啟) */
-        #dnsPalette .modal-dialog { max-width: 720px; margin-top: 12vh; }
-        #dnsPalette .modal-content { border: 0; border-radius: .75rem; overflow: hidden; box-shadow: 0 20px 50px rgba(15, 32, 67, .35); }
-        .dns-palette-search { display: flex; align-items: center; gap: .75rem; padding: .25rem 1.1rem; border-bottom: 1px solid #e5e7eb; }
-        .dns-palette-search .bi-search { color: #6b7280; font-size: 1.15rem; }
-        #dns-palette-input { flex: 1; min-width: 0; border: 0; outline: 0; padding: .85rem 0; font-size: 1.15rem; background: transparent; }
-        #dns-palette-list { max-height: 55vh; overflow-y: auto; }
-        .dns-palette-heading { padding: .6rem 1.1rem .25rem; font-size: .75rem; font-weight: 600; color: #6b7280; }
-        .dns-palette-empty { padding: 2rem 1.1rem; text-align: center; color: #6b7280; }
-        .dns-palette-item {
-            display: flex; align-items: center; gap: .75rem; padding: .55rem 1.1rem;
-            border-left: 3px solid transparent; color: #1f2937; text-decoration: none;
-        }
-        .dns-palette-item.active { background: #eff6ff; border-left-color: #2563eb; color: #1e3a8a; }
-        .dns-palette-item .dns-tag { min-width: 5.6em; flex-shrink: 0; }
-        .dns-palette-footer { display: flex; flex-wrap: wrap; gap: 1rem; padding: .5rem 1.1rem; border-top: 1px solid #e5e7eb; background: #f9fafb; font-size: .75rem; color: #6b7280; }
         #dns-search-box:focus-within .dns-key-hint,
         #dns-search-box.has-query .dns-key-hint { display: none !important; }
         /* 沒有搜尋時不顯示空的筆數格，搜尋框右側維持圓角 */
@@ -240,26 +218,8 @@
             .dns-view-list .dns-school-card .card-header { flex: 0 0 17rem; width: 17rem; border-bottom: 0; border-radius: .6rem; }
         }
     </style>
-    <!-- 快速搜尋視窗：在頁面任何地方按 / 開啟，打字找 Zone，Enter 直接進入 -->
-    <div class="modal" id="dnsPalette" tabindex="-1" aria-label="快速搜尋" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="dns-palette-search">
-                    <i class="bi bi-search"></i>
-                    <input type="text" id="dns-palette-input" autocomplete="off" spellcheck="false"
-                           placeholder="搜尋學校名稱、代碼、完整域名或 IP" aria-label="快速搜尋">
-                    <kbd class="dns-key">Esc</kbd>
-                </div>
-                <div id="dns-palette-list"></div>
-                <div class="dns-palette-footer">
-                    <span><kbd class="dns-key">↑</kbd> <kbd class="dns-key">↓</kbd> 選擇</span>
-                    <span><kbd class="dns-key">Enter</kbd> 進入</span>
-                    <span><kbd class="dns-key">Esc</kbd> 關閉</span>
-                    <span class="ms-auto" id="dns-palette-info"></span>
-                </div>
-            </div>
-        </div>
-    </div>
+    {{-- 快速搜尋視窗 (按 / 開啟) 與 Zone 搜尋規則，管理端各頁共用 --}}
+    @include('chcschool.dns_admin_palette')
 
     <div class="modal" id="dnsAdminModal" tabindex="-1" aria-labelledby="dnsAdminModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -399,51 +359,34 @@
             try { if (localStorage.getItem(VIEW_KEY) === 'list') savedView = 'list'; } catch (e) {}
             setView(savedView);
 
-            // ---- 最近開啟的 Zone：只記網址，顯示時對回頁面上現有的 Zone ----
+            // ---- Zone 搜尋規則與「最近開啟」來自共用元件 (dns_admin_palette) ----
+            const Z = window.DnsZoneSearch;
+            const entryOf = new Map([...dnsItems].map(item => [item, Z.find(item.href)]));
+
+            // ---- 最近開啟的 Zone ----
             const recentBox = document.getElementById('dns-recent');
             const recentClear = document.getElementById('dns-recent-clear');
-            const RECENT_KEY = 'dns_admin_recent';
-            const MAX_RECENT = 6;
-            const itemByHref = new Map([...dnsItems].map(item => [item.href, item]));
-
-            function readRecent() {
-                try {
-                    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-                    return Array.isArray(list) ? list.filter(href => itemByHref.has(href)) : [];
-                } catch (e) {
-                    return [];
-                }
-            }
-
-            function rememberZone(href) {
-                href = href.split('?')[0]; // 帶著搜尋關鍵字的連結，記的是 Zone 本身
-                if (!itemByHref.has(href)) return;
-                const list = [href, ...readRecent().filter(h => h !== href)].slice(0, MAX_RECENT);
-                try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch (e) {}
-            }
 
             function renderRecent() {
                 recentBox.querySelectorAll('a').forEach(a => a.remove());
-                const list = readRecent();
-                list.forEach(href => {
-                    const item = itemByHref.get(href);
-                    const badge = item.querySelector('.dns-tag');
+                const list = Z.readRecent();
+                list.forEach(entry => {
                     const link = document.createElement('a');
-                    link.href = href;
+                    link.href = entry.href;
                     link.className = 'dns-zone-tab';
-                    link.title = item.title;
+                    link.title = `${entry.label}：${entry.zoneName}`;
 
                     const tag = document.createElement('span');
-                    tag.className = badge.className;
-                    tag.textContent = badge.textContent;
+                    tag.className = `dns-tag dns-tag-${entry.type}`;
+                    tag.textContent = entry.label;
 
                     const school = document.createElement('span');
                     school.className = 'fw-semibold text-nowrap';
-                    school.textContent = item.dataset.school.replace(/\s*\(.*\)$/, '');
+                    school.textContent = entry.schoolName;
 
                     const zone = document.createElement('span');
                     zone.className = 'font-monospace small text-muted';
-                    zone.textContent = item.querySelector('.dns-zone-name').textContent;
+                    zone.textContent = entry.zoneName;
 
                     link.append(tag, school, zone);
                     recentBox.insertBefore(link, recentClear);
@@ -452,13 +395,8 @@
             }
 
             recentClear.addEventListener('click', () => {
-                try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
+                Z.clearRecent();
                 renderRecent();
-            });
-            // 卡片、搜尋結果、最近開啟的連結，點了都記下來
-            document.addEventListener('click', e => {
-                const link = e.target.closest('a');
-                if (link) rememberZone(link.href);
             });
             // 按上一頁回到這裡時頁面不會重新載入，要再更新一次
             window.addEventListener('pageshow', renderRecent);
@@ -547,7 +485,7 @@
                 matched.slice(0, MAX_RESULTS).forEach(item => {
                     const badge = item.querySelector('.dns-tag');
                     const link = document.createElement('a');
-                    link.href = resultHref(item, keywords);
+                    link.href = Z.resultHref(entryOf.get(item), keywords);
                     link.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
 
                     const tag = document.createElement('span');
@@ -577,129 +515,9 @@
                 searchResults.classList.toggle('d-none', document.activeElement !== searchInput);
             }
 
-            // 反解 Zone 名稱是倒寫的，轉回一般 IP 寫法才能用 IP 搜尋
-            // IPv4 例："64-26.93.23.163.in-addr.arpa" -> 163.23.93.64 ~ 163.23.93.127
-            function parsePtr4(zone) {
-                const text = zone.toLowerCase().replace(/\.$/, '');
-                let labels, range = null;
-                if (text.endsWith('.in-addr.arpa')) {
-                    labels = text.slice(0, -'.in-addr.arpa'.length).split('.').reverse();
-                } else {
-                    labels = text.split('.'); // 已是一般寫法，例："163.23.200"
-                }
-
-                const m = labels[labels.length - 1].match(/^(\d+)[-\/](\d+)$/);
-                if (m) {
-                    labels.pop();
-                    const start = Number(m[1]), n = Number(m[2]);
-                    // 25~30 視為遮罩長度 (64-26 = 64/26)，其餘視為起訖範圍 (64-127)
-                    range = (n >= 25 && n <= 30) ? [start, start + 2 ** (32 - n) - 1] : [start, n];
-                }
-                if (!labels.every(l => /^\d+$/.test(l))) return null;
-                return { labels, range, readable: labels.join('.') + (range ? `.${range[0]}-${range[1]}` : '') };
-            }
-
-            // IPv6 例："0.6.8.5.8.8.2.0.1.0.0.2.ip6.arpa" -> 2001:288:5860
-            function parsePtr6(zone) {
-                const nibbles = zone.toLowerCase().replace(/\.$/, '').replace(/\.ip6\.arpa$/, '').split('.').reverse().join('');
-                if (!/^[0-9a-f]+$/.test(nibbles)) return null;
-                const readable = nibbles.match(/.{1,4}/g)
-                    .map(g => g.padEnd(4, '0').replace(/^0{1,3}/, '')).join(':');
-                return { nibbles, readable };
-            }
-
-            // 一般 IPv6 寫法展開成 nibble 字串；格式不符回傳 null
-            function ipv6ToNibbles(ip) {
-                const halves = ip.split('::');
-                if (halves.length > 2) return null;
-                const [head, tail] = halves.map(h => h ? h.split(':') : []);
-                let groups = head;
-                if (tail) {
-                    const missing = 8 - head.length - tail.length;
-                    if (missing < 0) return null;
-                    groups = [...head, ...Array(missing).fill('0'), ...tail];
-                }
-                if (groups.length > 8 || !groups.every(g => /^[0-9a-f]{1,4}$/.test(g))) return null;
-                return groups.map(g => g.padStart(4, '0')).join('');
-            }
-
-            // 預先建立每個 Zone 的搜尋資料 (Domain/網段 + 學校名稱 + 代碼)，轉小寫
-            const searchData = new Map();
-            dnsItems.forEach(item => {
-                const type = item.getAttribute('data-type');
-                const zone = item.querySelector('.dns-zone-name').textContent.trim();
-                searchData.set(item, {
-                    type,
-                    zone: zone.toLowerCase().replace(/\.$/, ''),
-                    // 類型標籤也能搜，例如「正解」「IPv6 反解」
-                    text: (zone + ' ' + item.dataset.school + ' ' + item.querySelector('.dns-tag').textContent).toLowerCase(),
-                    ptr4: type === 'ipv4_ptr' ? parsePtr4(zone) : null,
-                    ptr6: type === 'ipv6_ptr' ? parsePtr6(zone) : null,
-                });
-            });
-
-            // 完整域名 (FQDN) 屬於哪個正解 Zone：取結尾相符且最長的那個，
-            // 例如 www.bcses.chc.edu.tw 屬於 bcses.chc.edu.tw，而不是上層的 chc.edu.tw
-            const forwardZones = [...searchData.values()].filter(d => d.type === 'ipv4').map(d => d.zone)
-                .sort((a, b) => b.length - a.length);
-            const fqdnCache = new Map();
-            function zoneOfFqdn(kw) {
-                if (!fqdnCache.has(kw)) {
-                    const name = kw.replace(/\.$/, '');
-                    fqdnCache.set(kw, forwardZones.find(zone => name === zone || name.endsWith('.' + zone)) || null);
-                }
-                return fqdnCache.get(kw);
-            }
-
-            const isIpv4 = kw => { const ip = kw.split('.'); return ip.length === 4 && ip.every(o => /^\d+$/.test(o) && Number(o) <= 255); };
-
-            // 搜尋結果的連結：用 FQDN 或完整 IPv4 找到的，帶著關鍵字進 Zone 頁，直接篩出那一筆記錄
-            function resultHref(item, keywords) {
-                const data = searchData.get(item);
-                let q = null;
-                keywords.forEach(kw => {
-                    if (data.type === 'ipv4' && zoneOfFqdn(kw) === data.zone) {
-                        // 去掉 Zone，只留主機名稱；關鍵字就是 Zone 本身時不必篩選
-                        q = kw.replace(/\.$/, '').slice(0, -(data.zone.length + 1)) || q;
-                    } else if (data.type === 'ipv4_ptr' && isIpv4(kw)) {
-                        q = kw;
-                    }
-                });
-                return q ? `${item.href}?q=${encodeURIComponent(q)}` : item.href;
-            }
-
-            // 單一關鍵字是否符合卡片
-            function matchKeyword(data, kw) {
-                if (data.text.includes(kw)) return true;
-                if (data.type === 'ipv4' && zoneOfFqdn(kw) === data.zone) return true;
-
-                if (data.ptr4) {
-                    const { labels, range, readable } = data.ptr4;
-                    const ip = kw.split('.');
-                    // 完整 IP：判斷是否落在此反解網段內
-                    if (ip.length === 4 && ip.every(o => /^\d+$/.test(o) && Number(o) <= 255)) {
-                        const last = Number(ip[3]);
-                        return labels.every((l, i) => l === ip[i])
-                            && (!range || (last >= range[0] && last <= range[1]));
-                    }
-                    return readable.startsWith(kw);
-                }
-
-                if (data.ptr6 && kw.includes(':')) {
-                    // 去掉各組前導 0 與結尾冒號後比對前綴
-                    const prefix = kw.replace(/:+$/, '').split(':').map(g => g.replace(/^0+(?=.)/, '')).join(':');
-                    if (prefix && data.ptr6.readable.startsWith(prefix)) return true;
-                    // 完整位址：判斷是否落在此反解網段內
-                    const nibbles = ipv6ToNibbles(kw);
-                    return nibbles !== null && nibbles.startsWith(data.ptr6.nibbles);
-                }
-
-                return false;
-            }
-
             // 同時套用「分類按鈕」與「搜尋關鍵字」
             function applyFilters() {
-                const keywords = searchInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                const keywords = Z.keywordsOf(searchInput.value);
                 let visibleCount = 0;
                 const matched = [];
 
@@ -716,7 +534,7 @@
 
                     // 每個關鍵字都要符合
                     if (isMatch && keywords.length > 0) {
-                        isMatch = keywords.every(kw => matchKeyword(searchData.get(item), kw));
+                        isMatch = keywords.every(kw => Z.matchKeyword(entryOf.get(item), kw));
                     }
 
                     item.classList.toggle('d-none', !isMatch);
@@ -770,126 +588,10 @@
                     const links = searchResults.querySelectorAll('a');
                     const target = links[activeIndex] || links[0];
                     if (target) {
-                        rememberZone(target.href);
+                        Z.remember(target.href);
                         window.location.href = target.href;
                     }
                 }
-            });
-
-            // ---- 快速搜尋視窗：按 / 開啟，不受目前的分類與分頁影響，找的是全部 Zone ----
-            const paletteEl = document.getElementById('dnsPalette');
-            const paletteInput = document.getElementById('dns-palette-input');
-            const paletteList = document.getElementById('dns-palette-list');
-            const paletteInfo = document.getElementById('dns-palette-info');
-            let paletteIndex = 0;
-
-            const paletteLinks = () => [...paletteList.querySelectorAll('a')];
-
-            function setPaletteActive(index) {
-                const links = paletteLinks();
-                if (links.length === 0) return;
-                paletteIndex = (index + links.length) % links.length;
-                links.forEach((link, i) => link.classList.toggle('active', i === paletteIndex));
-                links[paletteIndex].scrollIntoView({ block: 'nearest' });
-            }
-
-            function addPaletteText(className, text) {
-                const div = document.createElement('div');
-                div.className = className;
-                div.textContent = text;
-                paletteList.appendChild(div);
-            }
-
-            function renderPalette() {
-                const keywords = paletteInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-                paletteList.replaceChildren();
-                paletteInfo.textContent = '';
-
-                let items;
-                if (keywords.length === 0) {
-                    // 還沒打字：列出最近開啟的 Zone
-                    items = readRecent().map(href => itemByHref.get(href));
-                    if (items.length === 0) {
-                        addPaletteText('dns-palette-empty', '輸入學校名稱、代碼、完整域名（例如 www.bcses.chc.edu.tw）或 IP');
-                    } else {
-                        addPaletteText('dns-palette-heading', '最近開啟');
-                    }
-                } else {
-                    const matched = [...dnsItems].filter(item => keywords.every(kw => matchKeyword(searchData.get(item), kw)));
-                    items = matched.slice(0, MAX_RESULTS);
-                    if (matched.length === 0) {
-                        addPaletteText('dns-palette-empty', '找不到符合的資料');
-                    } else {
-                        paletteInfo.textContent = matched.length > MAX_RESULTS
-                            ? `顯示前 ${MAX_RESULTS} 筆，共 ${matched.length} 筆`
-                            : `共 ${matched.length} 筆`;
-                    }
-                }
-
-                items.forEach(item => {
-                    const badge = item.querySelector('.dns-tag');
-                    const link = document.createElement('a');
-                    link.href = resultHref(item, keywords);
-                    link.className = 'dns-palette-item';
-
-                    const tag = document.createElement('span');
-                    tag.className = badge.className;
-                    tag.textContent = badge.textContent;
-
-                    const zone = document.createElement('strong');
-                    zone.className = 'font-monospace text-truncate';
-                    zone.textContent = item.querySelector('.dns-zone-name').textContent;
-
-                    const school = document.createElement('span');
-                    school.className = 'small text-muted ms-auto text-nowrap';
-                    school.textContent = item.dataset.school;
-
-                    link.append(tag, zone, school);
-                    paletteList.appendChild(link);
-                });
-                setPaletteActive(0); // 預設選第一筆，直接按 Enter 就能進入
-            }
-
-            function openPalette() {
-                paletteInput.value = '';
-                renderPalette();
-                bootstrap.Modal.getOrCreateInstance(paletteEl).show();
-            }
-
-            paletteEl.addEventListener('shown.bs.modal', () => paletteInput.focus());
-            paletteInput.addEventListener('input', renderPalette);
-            paletteInput.addEventListener('keydown', function (e) {
-                if (e.isComposing) return; // 選字中的按鍵不處理
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setPaletteActive(paletteIndex + (e.key === 'ArrowDown' ? 1 : -1));
-                } else if (e.key === 'Enter') {
-                    const target = paletteLinks()[paletteIndex];
-                    if (target) {
-                        rememberZone(target.href);
-                        window.location.href = target.href;
-                    }
-                }
-            });
-            // 滑鼠移到哪一筆就選哪一筆
-            paletteList.addEventListener('mousemove', e => {
-                const index = paletteLinks().indexOf(e.target.closest('a'));
-                if (index >= 0 && index !== paletteIndex) setPaletteActive(index);
-            });
-            // 按上一頁回來時把視窗收起來
-            window.addEventListener('pageshow', e => {
-                if (e.persisted) bootstrap.Modal.getOrCreateInstance(paletteEl).hide();
-            });
-
-            // 在頁面任何地方按 / 或 Ctrl+K 開啟 (正在打字或已開著視窗時除外)
-            document.addEventListener('keydown', function (e) {
-                const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
-                const ctrlK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey;
-                if (!slash && !ctrlK) return;
-                if (document.body.classList.contains('modal-open')) return;
-                if (slash && e.target.closest('input, textarea, select, [contenteditable]')) return;
-                e.preventDefault();
-                openPalette();
             });
 
             // 點搜尋區以外的地方就收起清單
