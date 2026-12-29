@@ -5,13 +5,20 @@ namespace App\Support;
 /**
  * DNS 異動紀錄：誰在什麼時候新增或刪除了哪一筆記錄。
  *
- * 寫在 storage/app/privacy/dns_audit.log，一行一筆 JSON，不需要資料表。
+ * 寫在 storage/app/privacy/ 底下，一個月一個檔 (dns_audit-2026-12.log)，一行一筆 JSON，不需要資料表。
+ * 只保留最近 RETENTION_MONTHS 個月：更舊的月份檔會在換月後第一次寫入時刪除，畫面上也不顯示。
  * 管理端 (dns_admin.*) 與各校端 (dns.*) 共用同一個檔案。
  * 紀錄只是輔助：寫入或讀取失敗都不能影響 DNS 本身的新增、刪除。
  */
 class DnsAuditLog
 {
-    const FILE = 'app/privacy/dns_audit.log';
+    const DIR = 'app/privacy';
+
+    /** 改成按月分檔之前的單一紀錄檔；仍會讀取，超過保留期限後刪除 */
+    const LEGACY_FILE = 'app/privacy/dns_audit.log';
+
+    /** 紀錄保留幾個月 */
+    const RETENTION_MONTHS = 6;
 
     /** 讀取時最多看檔案最後這麼多位元組 (約一萬多筆)；更舊的仍留在檔案裡，只是不顯示 */
     const READ_LIMIT = 4194304;
@@ -45,7 +52,12 @@ class DnsAuditLog
 
             $line = json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if ($line !== false) {
-                file_put_contents(storage_path(self::FILE), $line . "\n", FILE_APPEND | LOCK_EX);
+                $path  = self::monthFile(date('Y-m'));
+                $isNew = !is_file($path);
+                file_put_contents($path, $line . "\n", FILE_APPEND | LOCK_EX);
+                if ($isNew) {
+                    self::prune(); // 每個月第一次寫入時順手清掉過期的月份檔
+                }
             }
         } catch (\Throwable $e) {
             \Log::warning('DNS 異動紀錄寫入失敗: ' . $e->getMessage());
@@ -68,22 +80,74 @@ class DnsAuditLog
 
         $entries = [];
         try {
-            $path = storage_path(self::FILE);
-            if (!is_file($path)) {
-                return [];
+            $zone   = self::normalizeZone($zone);
+            $cutoff = self::cutoff();
+
+            // 從這個月往回一個月一個月讀，湊滿筆數就停
+            for ($i = 0; $i <= self::RETENTION_MONTHS && count($entries) < $limit; $i++) {
+                $month   = date('Y-m', strtotime(date('Y-m-01') . " -{$i} months"));
+                $entries = array_merge($entries, self::matching(self::monthFile($month), $zone, $cutoff, $limit - count($entries)));
             }
-            $zone  = self::normalizeZone($zone);
-            $lines = self::tailLines($path);
-            for ($i = count($lines) - 1; $i >= 0 && count($entries) < $limit; $i--) {
-                $entry = json_decode($lines[$i], true);
-                if (is_array($entry) && ($entry['zone'] ?? null) === $zone) {
-                    $entries[] = $entry;
-                }
+
+            // 舊的單一紀錄檔和月份檔的時間會交錯，所以另外讀、合併後再依時間排
+            $legacy = self::matching(storage_path(self::LEGACY_FILE), $zone, $cutoff, $limit);
+            if ($legacy) {
+                $entries = array_merge($entries, $legacy);
+                usort($entries, function ($a, $b) {
+                    return strcmp($b['time'] ?? '', $a['time'] ?? '');
+                });
+                $entries = array_slice($entries, 0, $limit);
             }
         } catch (\Throwable $e) {
             \Log::warning('DNS 異動紀錄讀取失敗: ' . $e->getMessage());
         }
         return $cache[$cacheKey] = $entries;
+    }
+
+    /** 從一個紀錄檔裡取出某個 Zone、在保留期限內的紀錄，新的在前，最多 $limit 筆 */
+    private static function matching($path, $zone, $cutoff, $limit)
+    {
+        $found = [];
+        if ($limit <= 0 || !is_file($path)) {
+            return $found;
+        }
+        $lines = self::tailLines($path);
+        for ($i = count($lines) - 1; $i >= 0 && count($found) < $limit; $i--) {
+            $entry = json_decode($lines[$i], true);
+            if (is_array($entry) && ($entry['zone'] ?? null) === $zone && ($entry['time'] ?? '') >= $cutoff) {
+                $found[] = $entry;
+            }
+        }
+        return $found;
+    }
+
+    /** 某個月份 (例如 "2026-12") 的紀錄檔路徑 */
+    private static function monthFile($month)
+    {
+        return storage_path(self::DIR . "/dns_audit-{$month}.log");
+    }
+
+    /** 保留期限的起點：這個時間之前的紀錄不顯示 */
+    private static function cutoff()
+    {
+        return date('Y-m-d H:i:s', strtotime('-' . self::RETENTION_MONTHS . ' months'));
+    }
+
+    /** 刪掉整個月都已超過保留期限的月份檔，以及久未寫入的舊單一紀錄檔 */
+    private static function prune()
+    {
+        // 起點所在的那個月還有一部分在期限內，要留著；比它更早的月份才刪
+        $oldestKept = substr(self::cutoff(), 0, 7);
+        foreach (glob(storage_path(self::DIR . '/dns_audit-*.log')) ?: [] as $path) {
+            if (preg_match('/dns_audit-(\d{4}-\d{2})\.log$/', $path, $m) && $m[1] < $oldestKept) {
+                @unlink($path);
+            }
+        }
+
+        $legacy = storage_path(self::LEGACY_FILE);
+        if (is_file($legacy) && filemtime($legacy) < strtotime(self::cutoff())) {
+            @unlink($legacy);
+        }
     }
 
     /** 讀出紀錄檔的每一行；檔案超過 READ_LIMIT 時只讀最後一段 (丟掉開頭被切到一半的那行) */

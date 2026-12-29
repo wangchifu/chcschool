@@ -76,7 +76,7 @@
                 @endif
             </div>
             <div class="modal-footer justify-content-between">
-                <span class="small text-muted">最多顯示最近 50 筆，新的在前</span>
+                <span class="small text-muted">紀錄保留 {{ \App\Support\DnsAuditLog::RETENTION_MONTHS }} 個月，最多顯示最近 50 筆</span>
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">關閉</button>
             </div>
         </div>
